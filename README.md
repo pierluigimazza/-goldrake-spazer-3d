@@ -1,1 +1,62 @@
-# Goldrake Spazer 3D
+# SPACER — Intercettazione Vega
+
+Fase 1 di un simulatore spaziale 3D in prima persona. Dall’abitacolo dello Spacer di Actarus, intercetta un minidisco di Vega in una fascia di asteroidi. Tre impatti neutralizzano il bersaglio, che rientra dopo pochi secondi per proseguire l’addestramento.
+
+## Avvio
+
+Richiede Node.js 20.19+ o 22.12+ e un browser con WebGL 2.
+
+```sh
+npm ci
+npm run dev
+```
+
+Apri [localhost:3000](http://localhost:3000/), attendi **Sistemi online** e seleziona **Attiva comandi**.
+
+Per eseguire in locale la build di produzione:
+
+```sh
+npm run build
+npm run preview
+```
+
+L’anteprima usa la porta 3000. Chiudi il server di sviluppo prima di avviarla. Per aprirla da un iPad sulla stessa Wi-Fi, usa l’indirizzo IP del computer mostrato dal server, seguito da `:3000`, e tieni l’iPad in orizzontale.
+
+## Comandi
+
+| Input | Comando |
+| --- | --- |
+| Mouse | Orienta la mira nel cockpit |
+| Clic sinistro o Spazio | Spara, anche tenendo premuto |
+| W/S e A/D | Avanza, arretra e trasla lateralmente |
+| Frecce | Orienta la mira da tastiera |
+| Esc o **Pausa** | Sospendi l’addestramento |
+| iPad in orizzontale | Trascina nella finestratura per mirare e premi **Spara**. I due gesti funzionano anche insieme. |
+
+L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degli impatti.
+
+## Scena e asset 3D
+
+Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. Il cockpit ha una finestratura panoramica, montanti rossi, strumenti emissivi, texture di metallo spazzolato e componenti meccanici stratificati. Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni PBR, le ombre, il bloom e le particelle sono calcolati nel browser.
+
+I sorgenti Blender modificabili sono in `assets/blender/`. I modelli GLB caricati dal gioco sono in `public/models/`. Per rigenerarli da Blender 4.3 o successivo:
+
+```sh
+blender --background --python scripts/blender/build_cockpit.py
+blender --background --python scripts/blender/build_vega.py
+blender --background --python scripts/blender/build_asteroids.py
+```
+
+Per rigenerare le texture planetarie e della nebulosa con Python e i pacchetti NumPy, SciPy e Pillow:
+
+```sh
+python scripts/art/build_space_textures.py
+```
+
+## Screenshot
+
+Catture della build di produzione in WebKit a 1440 × 900.
+
+![Cockpit e spazio in volo](docs/screenshot/cockpit.png)
+
+![Aggancio e impatto sul minidisco di Vega](docs/screenshot/combattimento.png)

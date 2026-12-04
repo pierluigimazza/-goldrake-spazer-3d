@@ -1,0 +1,278 @@
+import { Canvas } from '@react-three/fiber'
+import {
+  AudioLines, ChevronRight, Crosshair, Maximize, Minimize, Radar, RotateCw, Volume2, VolumeX,
+} from 'lucide-react'
+import {
+  Component, memo, Suspense, useCallback, useEffect, useRef, useState,
+  type ComponentProps, type ReactNode,
+} from 'react'
+import { initialTelemetry, type FlightTelemetry } from './Combat'
+import { CockpitAudio } from './audio'
+import { useFlightControls } from './flight'
+import { Scene } from './Scene'
+
+const digits = (value: number, width = 2) => String(Math.round(value)).padStart(width, '0')
+const compassMarks = [-45, -30, -15, 0, 15, 30, 45]
+
+class RenderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (this.state.failed) return <RenderFallback />
+    return this.props.children
+  }
+}
+
+function RenderFallback() {
+  return (
+    <div className="scene-fallback" role="alert">
+      <strong>Visuale 3D non disponibile</strong>
+      <p>Ricarica la pagina in un browser con WebGL 2 attivo.</p>
+      <button className="action" onClick={() => window.location.reload()}>Ricarica</button>
+    </div>
+  )
+}
+
+const GameView = memo(function GameView({ touch, ...scene }: ComponentProps<typeof Scene> & { touch: boolean }) {
+  return (
+    <div className="visual">
+      <RenderBoundary>
+        <Canvas
+          camera={{ fov: 56, near: 0.055, far: 2700, position: [0, 0, 0] }}
+          dpr={touch ? 1 : [1, 1.5]}
+          gl={{ antialias: !touch, alpha: false, powerPreference: 'high-performance' }}
+          shadows="percentage"
+          fallback={<RenderFallback />}
+        >
+          <Suspense fallback={null}><Scene {...scene} /></Suspense>
+        </Canvas>
+      </RenderBoundary>
+    </div>
+  )
+})
+
+function Compass({ bearing }: { bearing: number }) {
+  const course = (Math.round(bearing) + 360) % 360
+  return (
+    <div className="compass" aria-hidden="true">
+      <div className="compass__marks">
+        {compassMarks.map((mark) => {
+          const value = (course + mark + 360) % 360
+          return <span key={mark}>{digits(value, 3)}</span>
+        })}
+      </div>
+      <div className="compass__ticks" />
+      <span className="compass__pin" />
+      <span className="compass__course">{digits(course, 3)}°</span>
+    </div>
+  )
+}
+
+function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; active: boolean }) {
+  const flash = telemetry.hitFlash > 0
+  return (
+    <div className="flight-hud" aria-hidden="true">
+      <div className="flight-hud__left">
+        <div className="hud-title"><Radar size={13} /> NAVIGAZIONE</div>
+        <div className="hud-text">Fascia esterna</div>
+        <div className="hud-sub">SETTORE 07</div>
+      </div>
+      <Compass bearing={telemetry.bearing} />
+      <div className="flight-hud__right">
+        <div className="hud-title"><span className="contact-dot" /> CONTATTO OSTILE</div>
+        <div className="hud-text">Minidisco Vega</div>
+        <div className="hud-sub" data-testid="contact-status">
+          {telemetry.contact ? `${digits(telemetry.range * 10, 3)} m` : 'SCANSIONE IN CORSO'}
+        </div>
+        {telemetry.contact && (
+          <div className="target-integrity">
+            {[1, 2, 3].map(segment => (
+              <i key={segment} data-filled={segment <= Math.round(telemetry.integrity * 3)} />
+            ))}
+          </div>
+        )}
+      </div>
+      {active && telemetry.targetVisible && telemetry.contact && (
+        <div
+          className={`target-bracket${telemetry.locked ? ' target-bracket--locked' : ''}`}
+          style={{ left: `${50 + telemetry.targetX * 50}%`, top: `${50 - telemetry.targetY * 50}%` }}
+        >
+          <i /><i /><i /><i />
+        </div>
+      )}
+      <div
+        className={`reticle${telemetry.locked ? ' reticle--locked' : ''}${flash ? ' reticle--hit' : ''}`}
+        data-testid="aim-reticle"
+        data-locked={telemetry.locked}
+      >
+        <span className="reticle__arc" />
+        <span className="reticle__axes" />
+        <span className="reticle__center" />
+        {flash && <span className="reticle__impact" />}
+      </div>
+      {active && (flash || telemetry.locked) && (
+        <div className={`shot-feedback${flash ? ' shot-feedback--hit' : ''}`}>
+          {flash ? (telemetry.contact ? 'IMPATTO CONFERMATO' : 'BERSAGLIO NEUTRALIZZATO') : 'BERSAGLIO AGGANCIATO'}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function App() {
+  const [active, setActive] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [sound, setSound] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [telemetry, setTelemetry] = useState(initialTelemetry)
+  const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
+  const frame = useRef<HTMLDivElement>(null)
+  const start = useRef<HTMLButtonElement>(null)
+  const [audio] = useState(() => new CockpitAudio())
+  const controls = useFlightControls(active)
+  const onReady = useCallback(() => setReady(true), [])
+  const onShot = useCallback(() => audio.pulse(), [audio])
+  const onImpact = useCallback((destroyed: boolean) => audio.impact(destroyed), [audio])
+
+  const endFlight = useCallback(() => {
+    setActive(false)
+    start.current?.focus({ preventScroll: true })
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code === 'Escape' && active) endFlight()
+    }
+    const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement))
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('fullscreenchange', onFullscreen)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('fullscreenchange', onFullscreen)
+    }
+  }, [active, endFlight])
+
+  const beginFlight = () => {
+    setActive(true)
+    frame.current?.focus({ preventScroll: true })
+  }
+
+  const toggleSound = async () => {
+    await audio.setEnabled(!sound)
+    setSound(audio.enabled)
+  }
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      setFullscreen(Boolean(document.fullscreenElement))
+    }
+  }
+
+  return (
+    <main className="game-shell">
+      <header className="masthead">
+        <div className="identity">
+          <span className="spacer-mark" aria-hidden="true"><i /></span>
+          <div className="identity__name">
+            <h1>SPACER</h1>
+            <span>SIMULATORE TATTICO</span>
+          </div>
+        </div>
+        <div className="operation">
+          <span>MISSIONE</span>
+          <strong>Intercettazione Vega</strong>
+        </div>
+        <div className="system">
+          <div className="system__signal">
+            <i className={ready ? 'online' : ''} />
+            <span>{ready ? 'SISTEMI ONLINE' : 'AVVIO SISTEMI'}</span>
+          </div>
+          <button
+            className="icon-btn"
+            type="button"
+            onClick={() => void toggleSound()}
+            aria-label={sound ? 'Disattiva audio' : 'Attiva audio'}
+            aria-pressed={sound}
+          >{sound ? <Volume2 size={17} /> : <VolumeX size={17} />}</button>
+          {document.fullscreenEnabled && (
+            <button
+              className="icon-btn"
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label={fullscreen ? 'Esci da schermo intero' : 'Schermo intero'}
+            >{fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}</button>
+          )}
+        </div>
+      </header>
+
+      <section
+        {...controls.aimBindings}
+        ref={frame}
+        tabIndex={0}
+        className="viewport"
+        aria-label="Visuale del cockpit"
+        data-testid="flight-viewport"
+        data-ready={ready}
+        data-active={active}
+      >
+        <GameView
+          touch={touch}
+          input={controls.input}
+          onTelemetry={setTelemetry}
+          onShot={onShot}
+          onImpact={onImpact}
+          onReady={onReady}
+        />
+
+        {!ready && <div className="loading" role="status"><i /> INIZIALIZZAZIONE COCKPIT</div>}
+        {ready && <FlightOverlay telemetry={telemetry} active={active} />}
+        {ready && active && (
+          <button className="touch-fire" type="button" aria-label="Spara" {...controls.fireBindings}>
+            <Crosshair size={24} /><span>SPARA</span>
+          </button>
+        )}
+        <span className="frame-angle frame-angle--tl" aria-hidden="true" />
+        <span className="frame-angle frame-angle--tr" aria-hidden="true" />
+        <span className="frame-angle frame-angle--bl" aria-hidden="true" />
+        <span className="frame-angle frame-angle--br" aria-hidden="true" />
+        <div className="rotate-device">
+          <RotateCw aria-hidden="true" size={28} />
+          <strong>Ruota l’iPad</strong>
+          <p>Usa lo Spacer in orizzontale.</p>
+        </div>
+      </section>
+
+      <footer className="statusbar">
+        <div className="engagement" aria-label="Statistiche d'intercettazione">
+          <div><span>COLPI</span><strong data-testid="shots">{digits(telemetry.shots)}</strong></div>
+          <div><span>IMPATTI</span><strong data-testid="hits">{digits(telemetry.hits)}</strong></div>
+          <div><span>ABBATTUTI</span><strong data-testid="destroyed">{digits(telemetry.destroyed)}</strong></div>
+        </div>
+        <div className="control-guide">
+          <div className="control-guide__desktop" aria-label="Comandi">
+            <span><kbd>WASD</kbd> Volo</span>
+            <span><kbd>MOUSE</kbd> Mira</span>
+            <span><kbd>SPAZIO</kbd> Spara</span>
+          </div>
+          <div className="control-guide__touch">Trascina per mirare <span>·</span> Premi Spara</div>
+        </div>
+        <button
+          ref={start}
+          className={`action${active ? ' action--active' : ''}`}
+          type="button"
+          disabled={!ready}
+          onClick={active ? endFlight : beginFlight}
+        >
+          {active ? <><span className="pause-icon" /> Pausa</> : <><AudioLines size={15} /> Attiva comandi <ChevronRight className="action__arrow" size={14} /></>}
+        </button>
+      </footer>
+    </main>
+  )
+}
