@@ -9,7 +9,7 @@ import {
 import { initialTelemetry, type FlightTelemetry } from './Combat'
 import { CockpitAudio } from './audio'
 import { useFlightControls } from './flight'
-import { Scene } from './Scene'
+import { cockpitFieldOfView, Scene } from './Scene'
 
 const digits = (value: number, width = 2) => String(Math.round(value)).padStart(width, '0')
 const compassMarks = [-45, -30, -15, 0, 15, 30, 45]
@@ -42,7 +42,7 @@ const GameView = memo(function GameView({ touch, ...scene }: ComponentProps<type
     <div className="visual">
       <RenderBoundary>
         <Canvas
-          camera={{ fov: 60, near: 0.055, far: 2700, position: [0, 0, 0] }}
+          camera={{ fov: cockpitFieldOfView, near: 0.055, far: 2700, position: [0, 0, 0] }}
           dpr={touch ? 1 : [1, 1.5]}
           gl={{ antialias: !touch, alpha: false, powerPreference: 'high-performance' }}
           shadows="percentage"
@@ -238,10 +238,6 @@ export default function App() {
             <Crosshair size={24} /><span>SPARA</span>
           </button>
         )}
-        <span className="frame-angle frame-angle--tl" aria-hidden="true" />
-        <span className="frame-angle frame-angle--tr" aria-hidden="true" />
-        <span className="frame-angle frame-angle--bl" aria-hidden="true" />
-        <span className="frame-angle frame-angle--br" aria-hidden="true" />
         <div className="rotate-device">
           <RotateCw aria-hidden="true" size={28} />
           <strong>Ruota l’iPad</strong>

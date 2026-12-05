@@ -9,7 +9,11 @@ import { Combat } from './Combat'
 import { FlightCamera, type FlightInputRef } from './flight'
 import { Space, SUN_DIRECTION } from './Space'
 
-const cockpitPath = import.meta.env.BASE_URL + 'models/cockpit.glb?v=2'
+const cockpitPath = import.meta.env.BASE_URL + 'models/cockpit.glb?v=3'
+export const cockpitFieldOfView = 56
+
+// Move the cabin into camera space from the seat's right shoulder.
+const cockpitOffset = [-0.32, 0.23, 0.32] as const
 
 function Reflections() {
   const { gl, scene } = useThree()
@@ -54,13 +58,13 @@ function Cockpit({ input }: { input: FlightInputRef }) {
   }, [camera, scene])
 
   return createPortal(
-    <>
+    <group position={cockpitOffset}>
       <primitive object={model} />
       <Actarus input={input} />
       <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.4} color="#dbe4ff" />
       <pointLight position={[-0.76, 0.18, -0.83]} color="#68bdff" intensity={2.25} distance={5} decay={2} />
       <pointLight position={[1.10, 0.30, -2.68]} color="#ffcb9c" intensity={2.7} distance={5} decay={2} />
-    </>,
+    </group>,
     camera,
   )
 }

@@ -19,13 +19,14 @@ button { font: inherit; }
 button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 
 .game-shell {
+  --chrome-padding: 27px;
+  --hud-inset: 21px;
   display: grid;
   grid-template-rows: 65px minmax(0, 1fr) 63px;
   width: 100%;
   height: 100%;
   height: 100dvh;
   min-height: 0;
-  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
   background: #0c0f17;
 }
@@ -35,7 +36,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   grid-template-columns: minmax(240px, 1fr) auto minmax(240px, 1fr);
   align-items: center;
   gap: 20px;
-  padding: 0 27px;
+  padding-inline: calc(var(--chrome-padding) + env(safe-area-inset-left, 0px))
+    calc(var(--chrome-padding) + env(safe-area-inset-right, 0px));
   z-index: 1;
 }
 
@@ -156,8 +158,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   padding: 6px 12px 7px;
   text-shadow: 0 0 10px #02040a, 0 1px 5px #02040a, 0 1px 4px #02040a;
 }
-.flight-hud__left { left: 21px; border-left: 1px solid #a2dcf480; background: linear-gradient(90deg, #090e1ac8, transparent); }
-.flight-hud__right { right: 21px; border-right: 1px solid #ff987788; text-align: right; background: linear-gradient(270deg, #130b16ca, transparent); }
+.flight-hud__left { left: calc(var(--hud-inset) + env(safe-area-inset-left, 0px)); border-left: 1px solid #a2dcf480; background: linear-gradient(90deg, #090e1ac8, transparent); }
+.flight-hud__right { right: calc(var(--hud-inset) + env(safe-area-inset-right, 0px)); border-right: 1px solid #ff987788; text-align: right; background: linear-gradient(270deg, #130b16e0, #130b1640); }
 .hud-title {
   color: var(--cyan);
   display: flex;
@@ -189,7 +191,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .target-integrity i[data-filled="true"] { background: #ffa58d; }
 .compass {
   position: absolute;
-  top: 20.5%;
+  top: 12.5%;
   left: 50%;
   translate: -50% 0;
   width: min(29vw, 348px);
@@ -290,11 +292,6 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 }
 .shot-feedback--hit { color: #ffae95; border-color: #ff9b7c8f; }
 
-.frame-angle { position: absolute; width: 15px; height: 15px; border: 1px solid #83cdeb8a; pointer-events: none; }
-.frame-angle--tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
-.frame-angle--tr { top: 8px; right: 8px; border-left: 0; border-bottom: 0; }
-.frame-angle--bl { bottom: 8px; left: 8px; border-right: 0; border-top: 0; }
-.frame-angle--br { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
 .loading, .scene-fallback {
   position: absolute;
   inset: 0;
@@ -362,7 +359,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .pause-icon { width: 8px; height: 11px; border-inline: 2px solid currentColor; }
 
 @media (max-width: 960px) {
-  .masthead, .statusbar { padding-inline: 18px; grid-template-columns: minmax(155px, 1fr) auto minmax(155px, 1fr); gap: 12px; }
+  .game-shell { --chrome-padding: 18px; }
+  .masthead, .statusbar { grid-template-columns: minmax(155px, 1fr) auto minmax(155px, 1fr); gap: 12px; }
   .identity__name > span { display: none; }
   .engagement > div { padding-inline: 10px; }
   .action { min-width: 134px; }
@@ -380,7 +378,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
     gap: 4px;
     position: absolute;
     bottom: max(21px, 5%);
-    right: max(22px, 4%);
+    right: calc(max(22px, 4%) + env(safe-area-inset-right, 0px));
     width: 78px;
     height: 78px;
     color: #ffe7dc;
@@ -418,18 +416,16 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 }
 
 @media (max-width: 680px) {
-  .masthead, .statusbar { grid-template-columns: 1fr auto; padding-inline: 14px; }
+  .game-shell { --chrome-padding: 14px; --hud-inset: 15px; }
+  .masthead, .statusbar { grid-template-columns: 1fr auto; }
   .operation, .control-guide, .system__signal { display: none; }
   .flight-hud__left, .flight-hud__right { top: 18px; padding-inline: 6px; }
-  .flight-hud__left { left: 15px; }
-  .flight-hud__right { right: 15px; }
   .hud-text { font-size: 16px; }
   .hud-title, .hud-sub { font-size: 8px; }
 }
 
 @media (max-height: 540px) and (orientation: landscape) {
-  .game-shell { grid-template-rows: 48px minmax(0, 1fr) 46px; }
-  .masthead, .statusbar { padding-inline: 13px; }
+  .game-shell { --chrome-padding: 13px; grid-template-rows: 48px minmax(0, 1fr) 46px; }
   .identity h1 { font-size: 26px; }
   .spacer-mark { scale: .8; }
   .identity { gap: 4px; }

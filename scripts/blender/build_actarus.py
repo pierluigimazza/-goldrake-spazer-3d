@@ -6,7 +6,7 @@ The named joint empties have identity rest rotations and usable local pivots.
 """
 
 from array import array
-from math import copysign, cos, pi, sin, tau
+from math import copysign, cos, exp, pi, sin, tau
 from pathlib import Path
 import random
 
@@ -32,18 +32,20 @@ def linear(rgb_hex):
 
 
 def pack_weave():
-    """Shallow woven variation to keep the red suit from reading as hard plastic."""
+    """Interlaced warp and weft, sampled by the tailored textile surfaces."""
     size = 96
     randomizer = random.Random(117)
     rough_pixels, normal_pixels = array("f"), array("f")
     for y in range(size):
         for x in range(size):
-            wave_x = x * tau / 8
-            wave_y = y * tau / 8
-            diagonal = sin((x + y) * tau / 16)
-            roughness = 0.58 + 0.033 * diagonal + 0.032 * (sin(wave_x) * cos(wave_y)) + randomizer.uniform(-0.02, 0.02)
+            wave_x = x * tau / 6
+            wave_y = y * tau / 6
+            warp = cos(wave_x) * (0.54 + 0.46 * cos(wave_y * 0.5))
+            weft = cos(wave_y) * (0.54 - 0.46 * cos(wave_x * 0.5))
+            diagonal = sin((x + y) * tau / 24)
+            roughness = 0.71 + 0.023 * diagonal + 0.041 * (warp + weft) + randomizer.uniform(-0.018, 0.018)
             rough_pixels.extend((roughness, roughness, roughness, 1))
-            normal_pixels.extend((0.5 + 0.055 * cos(wave_x), 0.5 + 0.055 * cos(wave_y), 0.99, 1))
+            normal_pixels.extend((0.5 + 0.072 * warp, 0.5 + 0.074 * weft, 0.99, 1))
     maps = []
     for name, pixels in (("Actarus flight textile roughness", rough_pixels), ("Actarus flight textile normal", normal_pixels)):
         image = bpy.data.images.new(name, size, size, alpha=False)
@@ -54,7 +56,27 @@ def pack_weave():
     return maps
 
 
-def finish(name, rgb, roughness, *, metal=0, coat=0, weave=None, glow=0):
+def pack_brush():
+    size = 96
+    generator = random.Random(331)
+    rough_pixels, normal_pixels = array("f"), array("f")
+    for y in range(size):
+        stripe = generator.uniform(-0.036, 0.036)
+        for x in range(size):
+            low_frequency = 0.010 * sin(tau * (x + 2 * y) / size)
+            rough_pixels.extend((0.38 + stripe + low_frequency + generator.uniform(-0.01, 0.01),) * 3 + (1,))
+            normal_pixels.extend((0.5 + generator.uniform(-0.010, 0.010), 0.5 + stripe * 1.4, 0.995, 1))
+    images = []
+    for name, pixels in (("Brushed silver roughness", rough_pixels), ("Brushed silver normal", normal_pixels)):
+        image = bpy.data.images.new(name, size, size, alpha=False)
+        image.colorspace_settings.name = "Non-Color"
+        image.pixels.foreach_set(pixels)
+        image.pack()
+        images.append(image)
+    return images
+
+
+def finish(name, rgb, roughness, *, metal=0, coat=0, texture=None, normal_strength=0.28, glow=0):
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*linear(rgb), 1)
     mat.use_nodes = True
@@ -65,13 +87,13 @@ def finish(name, rgb, roughness, *, metal=0, coat=0, weave=None, glow=0):
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Coat Weight"].default_value = coat
     shader.inputs["Coat Roughness"].default_value = 0.24
-    if weave:
+    if texture:
         rough_tex = nodes.new("ShaderNodeTexImage")
-        rough_tex.image = weave[0]
+        rough_tex.image = texture[0]
         normal_tex = nodes.new("ShaderNodeTexImage")
-        normal_tex.image = weave[1]
+        normal_tex.image = texture[1]
         normal = nodes.new("ShaderNodeNormalMap")
-        normal.inputs["Strength"].default_value = 0.24
+        normal.inputs["Strength"].default_value = normal_strength
         mat.node_tree.links.new(rough_tex.outputs["Color"], shader.inputs["Roughness"])
         mat.node_tree.links.new(normal_tex.outputs["Color"], normal.inputs["Color"])
         mat.node_tree.links.new(normal.outputs["Normal"], shader.inputs["Normal"])
@@ -83,21 +105,23 @@ def finish(name, rgb, roughness, *, metal=0, coat=0, weave=None, glow=0):
 
 def materials():
     weave = pack_weave()
+    brush = pack_brush()
     return {
-        "suit": finish("Actarus · garnet woven flight suit", "ad1e2d", 0.60, weave=weave),
-        "suit_mid": finish("Actarus · bright red suit inserts", "c92736", 0.62, weave=weave),
-        "stitch": finish("Actarus · red raised seams", "d93b49", 0.63),
-        "glove": finish("Actarus · red molded glove leather", "c92b39", 0.46, coat=0.11),
-        "crease": finish("Actarus · glove seam", "8c1726", 0.58),
-        "crimson": finish("Actarus · crimson hard enamel", "d32740", 0.35, metal=0.24, coat=0.38),
-        "armor": finish("Actarus · black-indigo composite", "22253d", 0.44, metal=0.20, coat=0.10),
-        "armor_top": finish("Actarus · satin shoulder composite", "30364c", 0.40, metal=0.24, coat=0.15),
-        "indigo": finish("Actarus · indigo armor edge", "454576", 0.37, metal=0.34),
+        "suit": finish("Actarus · deep red woven flight suit", "861722", 0.69, texture=weave, normal_strength=0.38),
+        "suit_mid": finish("Actarus · fitted scarlet twill sleeves", "951a25", 0.69, texture=weave, normal_strength=0.37),
+        "stitch": finish("Actarus · waxed scarlet topstitch", "ab3640", 0.65),
+        "glove": finish("Actarus · crimson glove leather", "a71e2b", 0.49, coat=0.13),
+        "knuckle": finish("Actarus · fine-grain red knuckle leather", "b52932", 0.46, coat=0.12),
+        "crease": finish("Actarus · cabernet binding and leather creases", "551019", 0.67),
+        "crimson": finish("Actarus · crimson hard enamel", "b32432", 0.34, metal=0.23, coat=0.36),
+        "armor": finish("Actarus · matte carbon-black resin", "16171c", 0.53, metal=0.10, coat=0.12),
+        "armor_top": finish("Actarus · black satin edge resin", "26272c", 0.46, metal=0.15, coat=0.18),
+        "indigo": finish("Actarus · deep indigo chest inlay", "24283e", 0.41, metal=0.23),
         "rubber": finish("Actarus · graphite elastomer", "171a25", 0.56),
         "dark_alloy": finish("Actarus · dark lever alloy", "2a2e3b", 0.36, metal=0.58),
-        "metal": finish("Actarus · slate helmet alloy", "6e7c91", 0.34, metal=0.57, coat=0.24),
-        "silver": finish("Actarus · silver helmet shell", "a5acb5", 0.33, metal=0.49, coat=0.24),
-        "light_silver": finish("Actarus · satin silver bevel", "c8cbd0", 0.34, metal=0.57),
+        "metal": finish("Actarus · dark smoked helmet alloy", "49535c", 0.38, metal=0.65, coat=0.19, texture=brush),
+        "silver": finish("Actarus · brushed silver helmet crown", "646d75", 0.36, metal=0.69, coat=0.20, texture=brush),
+        "light_silver": finish("Actarus · polished silver rim", "b3b6b8", 0.30, metal=0.65),
         "visor": finish("Actarus · smoked teal visor", "173f48", 0.21, metal=0.38, coat=0.82),
         "warm_silver": finish("Actarus · pale gold faceplate", "beb286", 0.35, metal=0.46, coat=0.25),
         "gold": finish("Spacer · anodized golden control rings", "e7af45", 0.32, metal=0.58, coat=0.27),
@@ -178,7 +202,7 @@ def tube(part, name, stations, mat, *, sides=24, exponent=1.0, preferred=(1, 0, 
         for j in range(sides):
             phi = j * tau / sides + roll
             ring.append(points[i] + across * (width * powered(cos(phi), exponent)) + around * (depth * powered(sin(phi), exponent)))
-            texcoords.append((j / sides * 2.0, span * 9.5))
+            texcoords.append((j / sides * 6.5, span * 15.0))
         rings.append(ring)
     vertices, faces = loop_loft(rings)
     return part.mesh(name, vertices, faces, [mat], uv=texcoords)
@@ -232,48 +256,132 @@ def plate(part, name, perimeter, extrusion, mat, bevel=0.006, *, rounded=False):
     return add_bevel(obj, bevel, segments=3 if rounded else 2) if bevel else obj
 
 
-def torso(part, m):
-    tube(part, "Tailored torso and seated waist", [
-        ((0, -1.255, -1.649), 0.168, 0.113), ((0, -1.208, -1.649), 0.198, 0.125),
-        ((0, -1.110, -1.630), 0.201, 0.124), ((0, -0.996, -1.637), 0.223, 0.138),
-        ((0, -0.882, -1.654), 0.260, 0.144), ((0, -0.774, -1.660), 0.287, 0.145),
-        ((0, -0.710, -1.647), 0.274, 0.130), ((0, -0.674, -1.641), 0.226, 0.108),
-        ((0, -0.645, -1.637), 0.132, 0.090),
-    ], m["suit"], sides=36, exponent=0.79)
-    plate(part, "Dark shoulder-to-waist dorsal armor", [
-        (-0.260, -0.710, -1.540), (-0.167, -0.664, -1.541), (-0.090, -0.659, -1.536),
-        (0.090, -0.659, -1.536), (0.167, -0.664, -1.541), (0.260, -0.710, -1.540),
-        (0.288, -0.801, -1.554), (0.235, -0.882, -1.533), (0.188, -0.966, -1.526),
-        (0.128, -1.044, -1.532), (-0.128, -1.044, -1.532), (-0.188, -0.966, -1.526),
-        (-0.235, -0.882, -1.533), (-0.288, -0.801, -1.554),
-    ], (0, 0, -0.065), m["armor"], bevel=0.009)
-    plate(part, "Dorsal center backplate", [
-        (-0.142, -0.713, -1.513), (-0.091, -0.677, -1.516), (0.091, -0.677, -1.516),
-        (0.142, -0.713, -1.513), (0.123, -0.827, -1.506), (0.069, -0.933, -1.494),
-        (-0.069, -0.933, -1.494), (-0.123, -0.827, -1.506),
-    ], (0, 0, -0.032), m["armor_top"], bevel=0.007)
-    plate(part, "Front breastplate and abdominal armor", [
-        (-0.240, -0.720, -1.763), (-0.125, -0.680, -1.778), (0.125, -0.680, -1.778), (0.240, -0.720, -1.763),
-        (0.244, -0.813, -1.787), (0.163, -0.905, -1.807), (0.076, -0.935, -1.791), (-0.076, -0.935, -1.791),
-        (-0.163, -0.905, -1.807), (-0.244, -0.813, -1.787),
-    ], (0, 0, 0.048), m["armor"], bevel=0.009)
+TORSO_ROWS = (
+    (-1.255, 0.168, 0.113, -1.649), (-1.208, 0.198, 0.124, -1.649),
+    (-1.110, 0.201, 0.124, -1.630), (-0.996, 0.221, 0.139, -1.637),
+    (-0.882, 0.264, 0.146, -1.654), (-0.774, 0.290, 0.145, -1.660),
+    (-0.710, 0.279, 0.131, -1.647), (-0.674, 0.228, 0.110, -1.643),
+    (-0.645, 0.134, 0.090, -1.637),
+)
+
+
+def torso_section(y):
+    """Interpolate the tailored torso section without hard circumferential steps."""
+    index = next((i for i, row in enumerate(TORSO_ROWS[1:]) if y <= row[0]), len(TORSO_ROWS) - 2)
+    before = TORSO_ROWS[max(0, index - 1)]
+    start, end = TORSO_ROWS[index : index + 2]
+    after = TORSO_ROWS[min(len(TORSO_ROWS) - 1, index + 2)]
+    duration = end[0] - start[0]
+    t = min(1, max(0, (y - start[0]) / duration))
+    return [
+        (2 * t**3 - 3 * t**2 + 1) * start[k] + (-2 * t**3 + 3 * t**2) * end[k]
+        + (t**3 - 2 * t**2 + t) * (end[k] - before[k]) / (end[0] - before[0]) * duration
+        + (t**3 - t**2) * (after[k] - start[k]) / (after[0] - start[0]) * duration
+        for k in (1, 2, 3)
+    ]
+
+
+def gaussian(x, y, center_x, center_y, width, height):
+    return exp(-((x - center_x) / width)**2 - ((y - center_y) / height)**2)
+
+
+def shirt_surface(x, y, facing=1):
+    width, thickness, center = torso_section(y)
+    volume = max(0, 1 - (x / width)**2) ** 0.42
+    if facing < 0:
+        return center - thickness * volume
+    side = abs(x)
+    trapezius = 0.030 * gaussian(side, y, 0.080 + 0.65 * (-y - 0.693), -0.738, 0.080, 0.091)
+    scapula = 0.021 * gaussian(side, y, 0.155 - 0.20 * (-y - 0.78), -0.810, 0.073, 0.125)
+    latissimus = 0.023 * gaussian(side, y, 0.164, -0.944, 0.056, 0.125)
+    erectors = 0.018 * gaussian(side, y, 0.044, -0.989, 0.034, 0.172)
+    spine = 0.013 * gaussian(side, y, 0, -0.899, 0.019, 0.274)
+    folds = 0.005 * sin((-y - 0.98) * 112 + side * 33) * gaussian(side, y, 0.126, -1.080, 0.075, 0.125)
+    return center + volume * (thickness + trapezius + scapula + latissimus + erectors - spine + folds)
+
+
+def fitted_back(part, m):
+    side_count, levels = 84, 48
+    rings, texcoords = [], []
+    bottom, top = TORSO_ROWS[0][0], TORSO_ROWS[-1][0]
+    for level in range(levels + 1):
+        t = level / levels
+        y = bottom + (top - bottom) * t
+        width, _, _ = torso_section(y)
+        ring = []
+        for i in range(side_count):
+            phi = i * tau / side_count - pi
+            x = width * sin(phi)
+            z = shirt_surface(x, y, 1 if cos(phi) >= 0 else -1)
+            ring.append((x, y, z))
+            texcoords.append((i / side_count * 14, t * 7.5))
+        rings.append(ring)
+    points, faces = loop_loft(rings)
+    part.mesh("Anatomical woven torso with sculpted back and waist folds", points, faces, [m["suit"]], uv=texcoords)
+
+
+def curved_outline(points):
+    rounded = []
+    for i, point in enumerate(points):
+        mid = Vector(point)
+        before = mid.lerp(Vector(points[i - 1]), 0.24)
+        after = mid.lerp(Vector(points[(i + 1) % len(points)]), 0.24)
+        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+            rounded.append(before * (1 - t)**2 + mid * (2 * t * (1 - t)) + after * t**2)
+    return rounded
+
+
+def resin_on_suit(part, name, outline, facing, thickness, material):
+    """Taper a closed molded panel against the underlying garment surface."""
+    perimeter = curved_outline(outline)
+    center = sum(perimeter, Vector((0, 0))) / len(perimeter)
+    rings = []
+    for scale, offset in ((1.0, -0.009), (1.0, 0.002), (0.97, thickness * 0.58),
+                          (0.92, thickness * 0.88), (0.79, thickness), (0.40, thickness * 1.06)):
+        contour = [center + (point - center) * scale for point in perimeter]
+        rings.append([(point.x, point.y, shirt_surface(point.x, point.y, facing) + facing * offset) for point in contour])
+    points, faces = loop_loft(rings)
+    return part.mesh(name, points, faces, [material])
+
+
+def back_stitches(part, m):
+    y_values = [-1.208 + i * 0.547 / 36 for i in range(37)]
+    cable(part, "Reinforced center-spine garment seam", [(0, y, shirt_surface(0, y) + 0.0014) for y in y_values],
+          0.0026, m["crease"])
     for side in (-1, 1):
-        outline = [(side * x, y, z) for x, y, z in ((0.093, -0.673, -1.516), (0.144, -0.714, -1.510),
-                                                      (0.124, -0.828, -1.503), (0.070, -0.936, -1.492))]
-        cable(part, "Indigo backplate inlay", outline, 0.0040, m["indigo"])
-        cable(part, "Dorsal shoulder panel accent", [(side * x, y, z) for x, y, z in
-              ((0.211, -0.725, -1.516), (0.233, -0.779, -1.523), (0.213, -0.812, -1.521), (0.164, -0.830, -1.519))],
-              0.0038, m["indigo"])
-        for i in range(3):
-            cable(part, "Textile shoulder baffle", [(side * (0.165 + i * 0.01), -0.747 - i * 0.012, -1.512),
-                                                     (side * (0.189 + i * 0.01), -0.761 - i * 0.012, -1.515)],
-                  0.0024, m["rubber"], sides=7)
-        for y in (-0.732, -0.806):
-            dot(part, "Flush dorsal fastener", (side * 0.178, y, -1.519), (0, 0, 1), 0.0072, 0.0036, m["metal"])
-    plate(part, "Lower articulating spine plate", [
-        (-0.066, -0.933, -1.497), (0.066, -0.933, -1.497), (0.083, -0.958, -1.504),
-        (0.058, -1.005, -1.511), (-0.058, -1.005, -1.511), (-0.083, -0.958, -1.504),
-    ], (0, 0, -0.028), m["indigo"], bevel=0.005)
+        for y in y_values[::2]:
+            x = side * 0.0052
+            cable(part, "Double needle center-spine stitch", [(x, y - 0.0031, shirt_surface(x, y - 0.0031) + 0.002),
+                                                              (x, y + 0.0031, shirt_surface(x, y + 0.0031) + 0.002)],
+                  0.0009, m["stitch"], sides=6)
+        tailoring = [(side * x, y, shirt_surface(side * x, y) + 0.0012) for x, y in
+                     ((0.180, -0.824), (0.163, -0.863), (0.125, -0.901), (0.097, -0.931),
+                      (0.085, -0.980), (0.091, -1.039), (0.112, -1.095), (0.131, -1.156))]
+        cable(part, "Shaped scarlet side panel seam", tailoring, 0.0018, m["crease"])
+        cable(part, "Raised thread along side panel seam", [(x + side * 0.006, y, shirt_surface(x + side * 0.006, y) + 0.0015)
+                                                            for x, y, z in tailoring], 0.0011, m["stitch"], sides=6)
+
+
+def torso(part, m):
+    fitted_back(part, m)
+    back_stitches(part, m)
+    for side in (-1, 1):
+        rear_outline = [(side * x, y) for x, y in
+                        ((0.191, -0.689), (0.224, -0.686), (0.272, -0.724), (0.283, -0.777),
+                         (0.267, -0.828), (0.231, -0.881), (0.201, -0.915), (0.190, -0.894),
+                         (0.199, -0.846), (0.207, -0.807), (0.203, -0.758), (0.174, -0.712))]
+        resin_on_suit(part, "Fitted lateral scapular armor", rear_outline, 1, 0.016, m["armor"])
+        outer = [(side * x, y) for x, y in ((0.207, -0.701), (0.227, -0.698), (0.270, -0.733), (0.274, -0.779),
+                                            (0.247, -0.833), (0.217, -0.875), (0.220, -0.827), (0.232, -0.768))]
+        resin_on_suit(part, "Curved shoulder blade reinforcement", outer, 1, 0.019, m["armor_top"])
+    front_outline = [(-0.253, -0.724), (-0.138, -0.680), (-0.071, -0.674), (0.071, -0.674), (0.138, -0.680),
+                     (0.253, -0.724), (0.250, -0.800), (0.207, -0.867), (0.101, -0.915), (0, -0.938),
+                     (-0.101, -0.915), (-0.207, -0.867), (-0.250, -0.800)]
+    resin_on_suit(part, "Black molded breastplate", front_outline, -1, 0.030, m["armor"])
+    for side in (-1, 1):
+        wing = [(side * x, y) for x, y in ((0.012, -0.785), (0.066, -0.753), (0.192, -0.708), (0.239, -0.731),
+                                          (0.215, -0.777), (0.123, -0.796), (0.070, -0.863), (0.030, -0.849))]
+        resin_on_suit(part, "Low-profile deep indigo chest wing", wing, -1, 0.035, m["indigo"])
     tube(part, "Neck seal and compression collar", [
         ((0, -0.687, -1.624), 0.103, 0.087), ((0, -0.654, -1.623), 0.113, 0.102),
         ((0, -0.619, -1.624), 0.098, 0.089), ((0, -0.584, -1.624), 0.085, 0.075),
@@ -324,30 +432,38 @@ def shell_patch(part, name, center, rows, facing, mat, subdivisions=26):
 
 def pressure_shell(part, m):
     form = ((-0.155, 0.084, 0.106, -0.003, 0.67), (-0.144, 0.104, 0.114, -0.004, 0.77),
-            (-0.114, 0.133, 0.134, 0.001, 0.90), (-0.073, 0.151, 0.153, 0.004, 1.02),
+            (-0.114, 0.133, 0.134, 0.001, 0.90), (-0.077, 0.149, 0.151, 0.004, 1.02),
+            (-0.072, 0.151, 0.154, 0.004, 1.02),
             (-0.026, 0.160, 0.169, 0.005, 1.09), (0.025, 0.164, 0.173, 0.007, 1.04),
             (0.071, 0.153, 0.160, 0.006, 0.88), (0.104, 0.131, 0.141, 0.001, 0.65),
             (0.134, 0.104, 0.113, -0.002, 0.48), (0.155, 0.067, 0.075, -0.001, 0.48),
             (0.165, 0.029, 0.032, 0.000, 0.48), (0.167, 0.009, 0.011, 0.000, 0.48))
     aft_steps, shell_steps = 24, 50
-    rings = []
+    rings, texcoords = [], []
     for row, (y, width, depth, center, limit) in enumerate(form):
         angles = [-limit + 2 * limit * i / aft_steps for i in range(aft_steps)]
         angles += [limit + (tau - 2 * limit) * i / shell_steps for i in range(shell_steps)]
         ring = []
         for angle in angles:
-            raised = 0.009 * cos(pi * angle / (2 * limit)) ** 2 if row == 6 and abs(angle) < limit else 0
+            raised = 0.009 * cos(pi * angle / (2 * limit)) ** 2 if row == 7 and abs(angle) < limit else 0
             ring.append(HEAD + Vector((width * powered(sin(angle), 0.88), y + raised,
                                        center + depth * powered(cos(angle), 0.88))))
+            texcoords.append((angle / tau * 3.5, (y + raised) * 7.4))
         rings.append(ring)
     points, faces = loop_loft(rings)
     indices = [2]
     for row in range(len(rings) - 1):
         for segment in range(aft_steps + shell_steps):
-            indices.append(2 if row < 2 else int(row < 6 and segment < aft_steps))
+            aft = segment < aft_steps
+            if row < 2 or (aft and row == 2):
+                indices.append(2)
+            elif aft and row == 3:
+                indices.append(3)
+            else:
+                indices.append(int(aft and row < 7))
     indices.append(0)
     part.mesh("Silver pressure shell with continuous slate aft panels", points, faces,
-              [m["silver"], m["metal"], m["rubber"]], indices)
+              [m["silver"], m["metal"], m["rubber"], m["light_silver"]], indices, uv=texcoords)
 
 
 def helmet(part, m):
@@ -365,15 +481,16 @@ def helmet(part, m):
                 ((-0.056, 0.166, 0.198, 0.80), (-0.046, 0.178, 0.204, 0.98),
                  (-0.019, 0.184, 0.204, 1.05), (0.015, 0.183, 0.195, 1.05),
                  (0.025, 0.177, 0.183, 0.97)), -1, m["visor"])
-    crest_profile = [(-0.027, -0.143), (0.082, -0.140), (0.129, -0.100), (0.172, -0.036),
-                     (0.240, 0.092), (0.234, 0.113), (0.174, 0.178), (0.103, 0.188),
-                     (0.050, 0.181), (-0.003, 0.170)]
-    crest = [HEAD + Vector((0.020, y, z)) for y, z in crest_profile]
-    plate(part, "Tapered red crown crest", crest, (-0.040, 0, 0), m["crimson"], bevel=0.011, rounded=True)
+    crest_profile = [(0.064, -0.143), (0.109, -0.123), (0.148, -0.083), (0.175, -0.038),
+                     (0.188, 0.014), (0.190, 0.068), (0.155, 0.113), (0.120, 0.142),
+                     (0.071, 0.156), (0.040, 0.151), (0.092, 0.099), (0.120, 0.059),
+                     (0.141, 0.015), (0.135, -0.039), (0.113, -0.079), (0.075, -0.112)]
+    crest = [HEAD + Vector((0.009, y, z)) for y, z in crest_profile]
+    plate(part, "Low-profile lacquered central helmet crest", crest, (-0.018, 0, 0), m["crimson"], bevel=0.004, rounded=True)
     tube(part, "Red rear crest spine", [
-        (HEAD + Vector((0, -0.097, 0.146)), 0.008, 0.005), (HEAD + Vector((0, -0.061, 0.165)), 0.010, 0.009),
-        (HEAD + Vector((0, -0.013, 0.179)), 0.013, 0.011), (HEAD + Vector((0, 0.052, 0.177)), 0.016, 0.012),
-        (HEAD + Vector((0, 0.115, 0.166)), 0.017, 0.012),
+        (HEAD + Vector((0, -0.061, 0.160)), 0.0035, 0.0035), (HEAD + Vector((0, -0.013, 0.175)), 0.0048, 0.005),
+        (HEAD + Vector((0, 0.037, 0.175)), 0.0058, 0.006), (HEAD + Vector((0, 0.080, 0.162)), 0.007, 0.007),
+        (HEAD + Vector((0, 0.125, 0.132)), 0.0085, 0.007),
     ], m["crimson"], sides=18)
     for side in (-1, 1):
         edge_center = HEAD + Vector((side * 0.145, -0.032, 0.024))
@@ -386,12 +503,12 @@ def helmet(part, m):
                 ((0.038, 0.037), (0.043, 0.040), (0.049, 0.036)), m["metal"], 26)
         profile(part, "Scarlet ear button", edge_center, axis,
                 ((0.047, 0.017), (0.052, 0.022), (0.056, 0.019)), m["crimson"], 24)
-        plate(part, "Red swept helmet fin", [HEAD + Vector((side * x, y, z)) for x, y, z in
-              ((0.170, -0.061, 0.039), (0.182, -0.013, 0.034), (0.186, 0.044, 0.109),
-               (0.181, 0.085, 0.220), (0.170, 0.053, 0.213), (0.164, -0.018, 0.147))],
-              (-side * 0.027, 0, 0), m["crimson"], bevel=0.008, rounded=True)
+        plate(part, "Compact swept helmet side fin", [HEAD + Vector((side * x, y, z)) for x, y, z in
+              ((0.164, -0.047, 0.055), (0.172, -0.019, 0.053), (0.174, 0.022, 0.098),
+               (0.171, 0.050, 0.170), (0.161, 0.031, 0.172), (0.156, -0.020, 0.115))],
+              (-side * 0.016, 0, 0), m["crimson"], bevel=0.005, rounded=True)
         for i in range(3):
-            y = -0.061 - 0.011 * i
+            y = -0.045 - 0.007 * i
             cable(part, "Recessed rear helmet exhaust slit", [HEAD + Vector((side * 0.035, y, 0.161 - i * 0.005)),
                                                                 HEAD + Vector((side * 0.064, y + 0.002, 0.151 - i * 0.005)),
                                                                 HEAD + Vector((side * 0.091, y + 0.008, 0.139 - i * 0.004))],
@@ -405,55 +522,74 @@ def helmet(part, m):
 def arm(upper, fore, sign, elbow, grip, m):
     start = upper.origin
     vector = elbow - start
-    tube(upper, "Sculpted red upper arm", [
-        (start - vector * 0.09, 0.080, 0.084), (start + vector * 0.10, 0.104, 0.108),
-        (start + vector * 0.26, 0.103, 0.109), (start + vector * 0.45, 0.092, 0.106),
-        (start + vector * 0.63, 0.079, 0.092), (start + vector * 0.83, 0.071, 0.077),
-        (start + vector * 1.06, 0.059, 0.061),
-    ], m["suit_mid"], sides=32, preferred=(0, 1, 0))
-    armor_outline = [(sign * x, y, z) for x, y, z in
-                     ((0.241, -0.698, -1.545), (0.266, -0.639, -1.534), (0.331, -0.609, -1.555),
-                      (0.408, -0.618, -1.580), (0.473, -0.680, -1.638), (0.509, -0.733, -1.673),
-                      (0.469, -0.755, -1.622), (0.418, -0.749, -1.568), (0.339, -0.750, -1.528),
-                      (0.282, -0.729, -1.527))]
-    plate(upper, "Angular composite shoulder pauldron", armor_outline, (0, -0.044, -0.076), m["armor"], 0.009)
-    plate(upper, "Indigo pauldron crown plate", [(sign * x, y, z) for x, y, z in
-          ((0.268, -0.655, -1.541), (0.324, -0.605, -1.555), (0.397, -0.614, -1.576),
-           (0.454, -0.655, -1.625), (0.473, -0.692, -1.640), (0.411, -0.683, -1.586),
-           (0.343, -0.687, -1.553), (0.294, -0.682, -1.537))],
-          (0, -0.022, -0.025), m["armor_top"], 0.008)
-    cable(upper, "Purple shoulder edge piping", [armor_outline[i] for i in (9, 0, 1, 2, 3, 4)], 0.0049, m["indigo"])
-    cable(upper, "Scarlet upper-arm seam", [(sign * x, y, z) for x, y, z in
-          ((0.448, -0.756, -1.584), (0.494, -0.766, -1.612), (0.535, -0.781, -1.648),
-           (0.574, -0.803, -1.692), (0.595, -0.812, -1.713))], 0.0034, m["stitch"])
-    for x, y, z in ((0.302, -0.685, -1.526), (0.387, -0.704, -1.544)):
-        dot(upper, "Shoulder locking rivet", (sign * x, y, z), (0, 0.15, 1), 0.007, 0.004, m["metal"])
+    muscle = ((-0.09, 0.077, 0.079), (0.04, 0.095, 0.097), (0.15, 0.104, 0.106),
+              (0.27, 0.102, 0.108), (0.41, 0.090, 0.104), (0.56, 0.083, 0.094),
+              (0.68, 0.072, 0.082), (0.74, 0.066, 0.075), (0.776, 0.069, 0.080),
+              (0.808, 0.064, 0.074), (0.843, 0.071, 0.078), (0.874, 0.063, 0.071),
+              (0.906, 0.069, 0.075), (0.953, 0.063, 0.069), (1.055, 0.057, 0.061))
+    tube(upper, "Anatomical red sleeve with compressed elbow folds", [(start + vector * t, w, d) for t, w, d in muscle],
+         m["suit_mid"], sides=40, preferred=(0, 1, 0))
+    tangent = vector.normalized()
+    axis_up = Vector((0, 1, 0)) - tangent * tangent.y
+    axis_up.normalize()
+    axis_rear = tangent.cross(axis_up) * sign
+    for lateral, thread in ((0.010, "crease"), (0.015, "stitch")):
+        cable(upper, "Contoured sleeve topstitch", [start + vector * t + axis_rear * (d + 0.001) + axis_up * lateral
+                                                   for t, w, d in muscle if t > 0.39],
+              0.0011 if thread == "crease" else 0.0009, m[thread], sides=7)
 
+    shoulder_sections = ((0.244, -0.665, -1.623, 0.027, 0.047), (0.268, -0.658, -1.609, 0.044, 0.064),
+                         (0.306, -0.650, -1.614, 0.057, 0.081), (0.350, -0.645, -1.624, 0.064, 0.089),
+                         (0.397, -0.650, -1.646, 0.057, 0.086), (0.440, -0.657, -1.659, 0.047, 0.073),
+                         (0.478, -0.657, -1.672, 0.035, 0.056), (0.513, -0.660, -1.675, 0.022, 0.042),
+                         (0.550, -0.664, -1.672, 0.010, 0.024), (0.568, -0.664, -1.659, 0.004, 0.009))
+    tube(upper, "Swept black resin pauldron with outboard tip",
+         [((sign * x, y, z), w, d) for x, y, z, w, d in shoulder_sections],
+         m["armor"], sides=40, exponent=0.66, preferred=(0, 1, 0))
     axis = grip - elbow
     forearm = [(elbow + axis * t, w, d) for t, w, d in
-               ((-0.11, 0.048, 0.053), (-0.04, 0.065, 0.071), (0.06, 0.076, 0.075),
-                (0.19, 0.080, 0.072), (0.32, 0.076, 0.067), (0.48, 0.066, 0.062),
-                (0.65, 0.054, 0.051), (0.79, 0.045, 0.044), (0.91, 0.042, 0.040))]
-    tube(fore, "Tapered graphite forearm gauntlet", forearm, m["armor"], sides=30, exponent=0.73)
-    rounded_elbow = [(elbow + axis * t + Vector((0, -0.015, 0.013)), w, d) for t, w, d in
-                     ((-0.15, 0.026, 0.029), (-0.10, 0.050, 0.047), (-0.02, 0.077, 0.065),
-                      (0.105, 0.084, 0.073), (0.22, 0.069, 0.059), (0.27, 0.048, 0.044))]
-    tube(fore, "Rounded articulated elbow cup", rounded_elbow, m["armor_top"], sides=26, exponent=0.78)
-    tube(fore, "Indigo forearm outer armor", [(elbow + axis * t + Vector((sign * x, y, z)), w, d)
-         for t, x, y, z, w, d in ((0.19, 0.045, 0.034, 0.011, 0.034, 0.026),
-                                   (0.31, 0.046, 0.029, 0.009, 0.045, 0.033),
-                                   (0.50, 0.041, 0.024, 0.010, 0.040, 0.032),
-                                   (0.69, 0.032, 0.018, 0.008, 0.028, 0.026),
-                                   (0.80, 0.024, 0.013, 0.005, 0.019, 0.020))],
-         m["armor_top"], sides=16, exponent=0.69)
-    cable(fore, "Blue-violet gauntlet seam", [elbow + axis * t + Vector((sign * x, y, z)) for t, x, y, z in
-          ((0.17, 0.075, 0.012, 0.019), (0.32, 0.084, 0.017, 0.020), (0.49, 0.071, 0.016, 0.016),
-           (0.66, 0.057, 0.011, 0.014), (0.79, 0.043, 0.011, 0.011))], 0.0041, m["indigo"])
+               ((-0.13, 0.037, 0.043), (-0.09, 0.054, 0.059), (-0.035, 0.068, 0.071),
+                (0.037, 0.074, 0.074), (0.11, 0.079, 0.076), (0.18, 0.081, 0.074),
+                (0.26, 0.078, 0.071), (0.34, 0.075, 0.068), (0.45, 0.068, 0.062),
+                (0.58, 0.060, 0.055), (0.70, 0.051, 0.049), (0.82, 0.044, 0.043), (0.91, 0.041, 0.040))]
+    tube(fore, "Anatomical tapered matte black gauntlet", forearm, m["armor"], sides=40, exponent=0.79)
+    rounded_elbow = [(elbow + axis * t + Vector((0, -0.012, 0.010)), w, d) for t, w, d in
+                     ((-0.15, 0.026, 0.029), (-0.10, 0.050, 0.047), (-0.02, 0.071, 0.063),
+                      (0.075, 0.076, 0.072), (0.17, 0.068, 0.060), (0.23, 0.041, 0.041))]
+    tube(fore, "Low-profile molded articulation at elbow", rounded_elbow, m["armor_top"], sides=32, exponent=0.82)
+
+    tangent = axis.normalized()
+    outward = Vector((sign * 0.69, 0.20, 0.58))
+    outward -= outward.dot(tangent) * tangent
+    outward.normalize()
+    panel_path = [elbow + axis * t + outward * offset for t, offset in
+                  ((0.17, 0.075), (0.28, 0.077), (0.40, 0.071), (0.52, 0.063),
+                   (0.62, 0.054), (0.75, 0.047), (0.84, 0.043))]
+    relief_axis = tangent.cross(outward).normalized()
+    cable(fore, "Gauntlet shell lap joint", [point + relief_axis * 0.023 for point in panel_path], 0.0029, m["rubber"])
+    cable(fore, "Gauntlet outer panel raised trim", [point + relief_axis * 0.028 for point in panel_path], 0.00155, m["armor_top"], sides=7)
+
+    fore_rim = [(elbow + axis * t, w, d) for t, w, d in
+                ((0.213, 0.081, 0.074), (0.224, 0.084, 0.077), (0.242, 0.083, 0.076), (0.253, 0.079, 0.073))]
+    tube(fore, "Golden elbow-side gauntlet rim", fore_rim, m["gold"], sides=38, exponent=0.79)
+    rim_detail = [(elbow + axis * t, w, d) for t, w, d in
+                  ((0.237, 0.083, 0.076), (0.240, 0.084, 0.077), (0.245, 0.082, 0.075))]
+    tube(fore, "Fine machined edges on upper golden gauntlet cuff", rim_detail, m["gold_edge"], sides=38, exponent=0.79)
+    emblem = elbow + axis * 0.445 + outward * 0.067
+    tube(fore, "Bevelled gold oval forearm medallion", [(emblem + outward * offset, w, d) for offset, w, d in
+             ((-0.008, 0.033, 0.023), (-0.003, 0.039, 0.027), (0.002, 0.041, 0.029), (0.006, 0.037, 0.026))],
+         m["gold"], sides=36, preferred=tangent)
+    tube(fore, "Satin recess inside forearm medallion", [(emblem + outward * offset, w, d) for offset, w, d in
+             ((0.005, 0.033, 0.022), (0.0065, 0.032, 0.021), (0.009, 0.028, 0.017))],
+         m["gold_shade"], sides=36, preferred=tangent)
+    tube(fore, "Raised oval center of forearm medallion", [(emblem + outward * offset, w, d) for offset, w, d in
+             ((0.009, 0.020, 0.011), (0.0108, 0.021, 0.012), (0.013, 0.018, 0.010))],
+         m["gold"], sides=32, preferred=tangent)
     center = elbow + axis * 0.88
     profile(fore, "Thin golden wrist cuff", center, axis,
-            ((-0.014, 0.041), (-0.010, 0.048), (0.009, 0.047), (0.014, 0.041)), m["gold"], 30)
+            ((-0.014, 0.041), (-0.010, 0.048), (0.009, 0.047), (0.014, 0.041)), m["gold"], 34)
     profile(fore, "Wrist cuff bright rolled edge", center, axis,
-            ((0.006, 0.044), (0.009, 0.049), (0.013, 0.046)), m["gold_edge"], 30)
+            ((0.006, 0.044), (0.009, 0.049), (0.013, 0.046)), m["gold_edge"], 34)
 
 
 def glove(part, grip, elbow, sign, m):
@@ -481,6 +617,12 @@ def glove(part, grip, elbow, sign, m):
               for j, (x, z, r) in enumerate(bend)], m["glove"], sides=16, preferred=(0, 1, 0))
         cable(part, "Red articulated knuckle seam", [local(x * scale, y - 0.006, z * scale) for x, z in
               ((0.027, 0.060), (0.040, 0.052), (0.048, 0.043))], 0.0017, m["crease"], sides=6)
+        cable(part, "Creased leather across the second finger joint", [local(x * scale, y + off_y, z * scale) for x, off_y, z in
+              ((0.049, 0.007, 0.034), (0.055, 0.002, 0.035), (0.055, -0.003, 0.034), (0.051, -0.009, 0.031))],
+              0.0011, m["crease"], sides=7)
+        plate(part, "Individual raised red knuckle pad", [local(x * scale, y + off_y, z * scale) for x, off_y, z in
+              ((0.013, -0.007, 0.059), (0.018, 0.009, 0.061), (0.033, 0.008, 0.057),
+               (0.039, 0.001, 0.054), (0.034, -0.009, 0.057))], (0, 0, -0.007), m["knuckle"], 0.0028, rounded=True)
     tube(part, "Opposing red thumb wrapped over the stick", [
         (local(-0.052, -0.007, 0.043), 0.017, 0.015), (local(-0.057, 0.013, 0.033), 0.018, 0.016),
         (local(-0.045, 0.037, 0.020), 0.016, 0.015), (local(-0.037, 0.046, 0.004), 0.014, 0.013),
@@ -489,7 +631,7 @@ def glove(part, grip, elbow, sign, m):
     plate(part, "Raised red glove back pad", [local(x, y, z) for x, y, z in
           ((-0.041, -0.029, 0.057), (-0.051, -0.007, 0.061), (-0.044, 0.027, 0.057),
            (-0.012, 0.035, 0.060), (0.006, 0.020, 0.061), (0.004, -0.027, 0.061), (-0.017, -0.041, 0.058))],
-          (0, 0, -0.012), m["glove"], 0.004)
+          (0, 0, -0.012), m["knuckle"], 0.004, rounded=True)
     cable(part, "Leather glove back stitching", [local(x, y, z) for x, y, z in
           ((-0.039, -0.024, 0.063), (-0.044, -0.006, 0.066), (-0.035, 0.022, 0.067), (-0.016, 0.029, 0.066))],
           0.0017, m["crease"], sides=7)

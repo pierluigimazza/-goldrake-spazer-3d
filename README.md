@@ -37,7 +37,7 @@ L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degl
 
 ## Scena e asset 3D
 
-Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. La cabina ha un guscio blu e lilla, un parabrezza panoramico, banchi di comandi rossi e un radar verde sul cuneo dorato. La visuale arretrata inquadra Actarus al posto di pilotaggio. Le braccia seguono la corsa delle due leve ad anello durante la mira e la manovra. Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni PBR, le ombre, il bloom e le particelle sono calcolati nel browser.
+Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. La cabina ha un guscio blu e lilla, un parabrezza panoramico, banchi di comandi rossi e un radar verde accanto al cuneo dorato. La visuale ravvicinata e orizzontale passa dietro la spalla destra di Actarus, con il telaio della cabina fino ai bordi dell’inquadratura. Le braccia seguono la corsa delle due leve ad anello durante la mira e la manovra. Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni PBR, le ombre, il bloom e le particelle sono calcolati nel browser.
 
 Il minidisco di Vega è modellato dalle tre viste di riferimento. Lo scafo lenticolare verde e viola integra prese d’aria incassate, una deriva dorsale e ali gialle a freccia. La nave vira durante l’avvicinamento. Il mirino e gli impulsi intersecano la geometria del modello, incluse le pinne.
 

@@ -3,7 +3,7 @@
 Run from the repository with Blender 4.3+:
     blender --background --python scripts/blender/build_cockpit.py
 Add ``-- --preview /absolute/path.png`` for an optional studio render.
-The viewing camera is at the origin, behind the seated pilot. Blender forward is +Y.
+Blender forward is +Y. The preview camera matches the in-game cabin framing.
 """
 
 import argparse
@@ -445,10 +445,22 @@ def badge(face, x, y, depth, name, width, label_size):
 
 def canopy():
     zone = '01 Panoramic windshield'
+
+    def window_x(x):
+        return x * (0.804 if x < 0 else 0.87)
+
     left = [(-2.70, 3.21, -1.08), (-2.72, 3.22, -0.51), (-2.67, 3.26, 0.06),
             (-2.46, 3.32, 0.68), (-2.19, 3.39, 1.12), (-1.84, 3.45, 1.38),
             (-1.34, 3.54, 1.47), (-0.79, 3.57, 1.51), (-0.37, 3.59, 1.53)]
-    arch = mirrored_arch(left, (0, 3.60, 1.535))
+    arch = [(window_x(x), y, z) for x, y, z in mirrored_arch(left, (0, 3.60, 1.535))]
+    shell_path = [(window_x(-2.70), 3.13, -1.72)] + arch + [(window_x(2.70), 3.13, -1.72)]
+    rail('09 Cabin roof and outer wall plates', shell_path,
+         [(0.171, -0.035), (0.236, -0.093), (0.370, -0.124), (0.512, -0.213),
+          (0.795, -0.338), (1.665, -0.340), (1.740, -0.286), (1.730, 0.206),
+          (0.910, 0.253), (0.324, 0.134), (0.169, 0.105)],
+         ['Deep indigo alloy', 'Graphite upholstery', 'Lilac titanium', 'Deep indigo alloy',
+          'Violet liner', 'Azure forged alloy', 'Deep indigo alloy', 'Deep indigo alloy',
+          'Carbon ceramic', 'Violet liner', 'Deep indigo alloy'])
     rail(zone, arch,
          [(-0.109, -0.071), (-0.066, -0.148), (0.059, -0.196), (0.192, -0.191),
           (0.260, -0.120), (0.244, 0.075), (0.153, 0.160), (-0.019, 0.153), (-0.116, 0.070)],
@@ -460,15 +472,15 @@ def canopy():
     strip(zone, [(x * 0.979, y + 0.067, z * 0.968) for x, y, z in arch], 0.009, 0.023, 'Brushed alloy')
 
     for side in (-1, 1):
-        arm = [(side * 2.67, 3.12, -0.94), (side * 2.67, 3.12, -0.37), (side * 2.53, 3.16, 0.24),
-               (side * 2.27, 3.23, 0.83), (side * 1.89, 3.28, 1.2), (side * 1.22, 3.37, 1.4)]
+        arm = [(window_x(side * x), y, z) for x, y, z in [(2.67, 3.12, -0.94), (2.67, 3.12, -0.37),
+               (2.53, 3.16, 0.24), (2.27, 3.23, 0.83), (1.89, 3.28, 1.2), (1.22, 3.37, 1.4)]]
         if side > 0:
             arm.reverse()
         light_strip = [(x * 0.974, y - 0.052, z * 0.961) for x, y, z in arm]
         strip(zone, rounded_path(arm), 0.048, 0.029, 'Deep indigo alloy')
         strip(zone, rounded_path(light_strip), 0.0105, 0.011, 'Cyan aperture')
         for x, y, z, angle in [(2.42, 3.11, 0.57, 1.10), (2.01, 3.21, 1.15, 0.53), (2.68, 3.07, -0.51, 1.55)]:
-            gusset = Face(zone, (side * x, y, z), (cos(angle), 0, -side * sin(angle)), (side * sin(angle), 0, cos(angle)))
+            gusset = Face(zone, (window_x(side * x), y, z), (cos(angle), 0, -side * sin(angle)), (side * sin(angle), 0, cos(angle)))
             gusset.panel(0, 0, 0.014, 0.26, 0.099, 0.075, 0.040, 0.014, 'Deep indigo alloy')
             gusset.panel(0, 0, 0.058, 0.224, 0.072, 0.025, 0.035, 0.005, 'Lilac titanium')
             gusset.panel(0, 0, 0.071, 0.123, 0.025, 0.007, 0.009, 0.002, 'Gunmetal')
@@ -476,8 +488,8 @@ def canopy():
                 bolt(gusset, screw_x, 0, 0.070, 0.013)
 
     glazing = [(x * 0.98, y + 0.115, z * 0.977) for x, y, z in arch]
-    glazing += [(2.25, 3.40, -1.10), (1.39, 3.72, -0.84), (0, 3.94, -0.66),
-                (-1.39, 3.72, -0.84), (-2.25, 3.40, -1.1), (0, 3.95, 0.37)]
+    glazing += [(window_x(x), y, z) for x, y, z in [(2.25, 3.40, -1.10), (1.39, 3.72, -0.84), (0, 3.94, -0.66),
+                (-1.39, 3.72, -0.84), (-2.25, 3.40, -1.1), (0, 3.95, 0.37)]]
     center = len(glazing) - 1
     faces = [(center, i, (i + 1) % center) for i in range(center)]
     uv = [[((glazing[i][0] + 2.7) / 5.4, (glazing[i][2] + 1.1) / 2.65) for i in face] for face in faces]
@@ -490,7 +502,39 @@ def canopy():
              (side * 1.99, 3.60, 0.845)],
         ]
         for shape in reflections:
+            shape = [(window_x(x), y, z) for x, y, z in shape]
             buffer('08 Panoramic glazing', 'Canopy reflections').add(shape, [tuple(range(len(shape)))], [[(i, 0) for i in range(len(shape))]])
+
+
+def cabin_cladding(arch):
+    """Close the roof and side walls with a solid shell keyed into the seat arch."""
+    zone = '09 Cabin roof and outer wall plates'
+    rail(zone, arch,
+         [(0.157, -0.084), (0.214, -0.148), (0.310, -0.170), (0.369, -0.203),
+          (0.552, -0.218), (0.605, -0.261), (0.910, -0.305), (1.430, -0.316),
+          (1.570, -0.269), (1.515, 0.097), (0.817, 0.155), (0.235, 0.140), (0.146, 0.083)],
+         ['Rubber gasket', 'Deep indigo alloy', 'Lilac titanium', 'Graphite upholstery', 'Violet liner',
+          'Deep indigo alloy', 'Azure forged alloy', 'Blue anodized edge', 'Deep indigo alloy',
+          'Deep indigo alloy', 'Gunmetal', 'Carbon ceramic', 'Violet liner'])
+    rail(zone, arch,
+         [(0.346, -0.183), (0.361, -0.212), (0.378, -0.217), (0.396, -0.207), (0.405, -0.186)],
+         ['Deep indigo alloy', 'Brushed alloy', 'Deep indigo alloy', 'Violet liner', 'Violet liner'])
+    rail(zone, arch,
+         [(0.570, -0.230), (0.587, -0.253), (0.610, -0.276), (0.625, -0.267),
+          (0.632, -0.236), (0.604, -0.218)],
+         ['Violet liner', 'Graphite upholstery', 'Gunmetal', 'Deep indigo alloy', 'Deep indigo alloy', 'Rubber gasket'])
+    for side in (-1, 1):
+        for x, y, z, tilt in [(1.37, 2.013, 0.754, 0.92), (1.528, 1.862, 0.226, 1.46),
+                               (1.550, 1.763, -0.399, 1.60), (1.459, 1.57, -1.17, 1.84)]:
+            tangent = Vector((cos(tilt), 0, -side * sin(tilt)))
+            outward = Vector((side * sin(tilt), 0, cos(tilt)))
+            joint = Face(zone, Vector((side * x, y, z)) + outward * 0.413, tangent, outward)
+            joint.panel(0, 0, 0.181, 0.331, 0.253, 0.076, 0.054, 0.016, 'Deep indigo alloy')
+            joint.panel(0, 0, 0.224, 0.291, 0.188, 0.035, 0.035, 0.011, 'Lilac titanium')
+            joint.panel(0, 0, 0.247, 0.232, 0.112, 0.017, 0.029, 0.005, 'Graphite upholstery')
+            for fastener in (-0.086, 0.086):
+                bolt(joint, fastener, 0, 0.257, 0.013)
+            joint.panel(0, 0, 0.257, 0.061, 0.012, 0.006, 0.004, 0.002, 'Blue status ribbon')
 
 
 def seat_module():
@@ -499,6 +543,7 @@ def seat_module():
             (-1.55, 1.88, 0.13), (-1.43, 1.98, 0.64), (-1.20, 2.08, 0.97),
             (-0.91, 2.16, 1.125), (-0.60, 2.21, 1.15), (-0.34, 2.24, 1.17)]
     arch = mirrored_arch(left, (0, 2.25, 1.18), 4)
+    cabin_cladding(arch)
     rail(zone, arch,
          [(-0.085, -0.095), (-0.044, -0.174), (0.051, -0.214), (0.170, -0.202),
           (0.230, -0.122), (0.224, 0.11), (0.12, 0.190), (-0.036, 0.14), (-0.098, 0.052)],
@@ -524,7 +569,9 @@ def seat_module():
                 bolt(attachment, sx, 0, 0.221, 0.013)
             attachment.panel(0, 0, 0.223, 0.046, 0.011, 0.006, 0.004, 0.001, 'Amber paint')
 
-    crown = Face(zone, (0, 2.289, 1.037), (1, 0, 0), (0, -0.33, 0.944))
+    crown_mount = Face(zone, (0, 2.362, 1.090), (1, 0, 0), (0, -0.18, 0.984))
+    crown_mount.prism(0, 0, -0.006, trapezoid(1.05, 0.903, 0.397, 0.078), 0.225, 0.028, 'Deep indigo alloy')
+    crown = Face(zone, (0, 2.469, 0.884), (1, 0, 0), (0, -0.33, 0.944))
     crown.prism(0, 0.019, -0.023, trapezoid(1.37, 1.04, 0.47, 0.078), 0.236, 0.032, 'Azure forged alloy')
     crown.prism(0, 0.017, 0.102, trapezoid(1.20, 0.90, 0.378, 0.059), 0.065, 0.022, 'Blue anodized edge')
     crown.prism(0, 0.014, 0.151, trapezoid(1.09, 0.816, 0.322, 0.046), 0.047, 0.013, 'Graphite upholstery')
@@ -728,11 +775,12 @@ def studio_scene():
     scene = bpy.context.scene
     studio = bpy.data.collections.new('Studio preview · excluded from GLB')
     scene.collection.children.link(studio)
-    lens = bpy.data.cameras.new('Pilot eye')
+    lens = bpy.data.cameras.new('Over-shoulder view')
     lens.lens_unit = 'FOV'
     lens.sensor_fit = 'VERTICAL'
-    lens.angle = 60 * pi / 180
+    lens.angle = 56 * pi / 180
     camera = bpy.data.objects.new(lens.name, lens)
+    camera.location = (0.32, 0.32, -0.23)
     camera.rotation_euler = (pi / 2, 0, 0)
     studio.objects.link(camera)
     scene.camera = camera
