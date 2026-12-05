@@ -155,33 +155,6 @@ def brushed_alloy(name, rgb, roughness, seed):
     )
 
 
-def yellow_enamel():
-    rng = np.random.default_rng(298)
-    u, v = coordinates(144)
-    flow = periodic_noise(rng, u, v, 11, 10)
-    peel = periodic_noise(rng, u, v, 43, 41)
-    return pack_finish(
-        "Actarus canary enamel faceplate",
-        0.348 + 0.016 * flow + 0.011 * peel,
-        normal_from_height(0.20 * flow + 0.42 * peel, 0.26),
-        tinted_map((0.906, 0.814, 0.072), 0.006 * flow + 0.002 * peel),
-    )
-
-
-def smoked_visor():
-    rng = np.random.default_rng(947)
-    u, v = coordinates(80)
-    film = 0.5 + 0.5 * np.cos(2 * np.pi * (v - 0.42))
-    mist = periodic_noise(rng, u, v, 6, 6)
-    color = np.stack((0.034 + 0.014 * film, 0.075 + 0.056 * film, 0.065 + 0.037 * film), axis=-1)
-    return pack_finish(
-        "Actarus smoked green visor optics",
-        0.225 + 0.009 * mist,
-        normal_from_height(mist, 0.06),
-        color + 0.0025 * mist[..., None],
-    )
-
-
 def actarus_surface_maps():
     """Return the packed map sets used by the Actarus material builder."""
     torso, sleeve = woven_textile()
@@ -190,7 +163,4 @@ def actarus_surface_maps():
         "sleeve": sleeve,
         "leather": dyed_leather(),
         "graphite": shell_resin(),
-        "silver": brushed_alloy("Actarus satin titanium", (0.674, 0.705, 0.739), 0.50, 284),
-        "yellow_mask": yellow_enamel(),
-        "smoke": smoked_visor(),
     }

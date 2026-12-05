@@ -3,7 +3,7 @@
 Run Blender 4.3+ from the repository root:
     blender --background --python-exit-code 1 --python scripts/blender/build_pilot_pod.py
 Add ``-- --preview /absolute/path.png`` for a render with the seated Actarus asset.
-All geometry is authored at the existing lever pivots, with Blender forward +Y.
+Seat and control mounts share the seated pilot's geometry, with Blender forward +Y.
 """
 
 import argparse
@@ -23,6 +23,7 @@ from build_cockpit import (
 
 BASE = 'PodBase'
 BACK = 'PodBack'
+LEVER_PIVOT = (0.600, 2.085, -1.135)
 
 
 def pod_palette():
@@ -69,13 +70,13 @@ def loft(zone, sections, seam_materials, cap_material):
 
 def tub():
     zone = BASE + ' · swept blue tub'
-    # Rear bulkhead, waist, lever bays, and forward taper in the fixed rig space.
+    # Lower the sill under the pilot's relaxed elbow, then taper into the footwell.
     stations = [
-        (1.12, 0.43, 0.63, 0.42, -1.78, -1.220), (1.19, 0.55, 0.74, 0.45, -1.83, -1.138),
-        (1.45, 0.64, 0.88, 0.53, -1.86, -1.047), (1.86, 0.64, 0.945, 0.525, -1.85, -1.064),
-        (2.18, 0.53, 0.942, 0.509, -1.83, -1.097), (2.40, 0.47, 0.818, 0.433, -1.82, -1.240),
-        (2.62, 0.41, 0.676, 0.397, -1.80, -1.444), (2.83, 0.345, 0.523, 0.343, -1.775, -1.590),
-        (2.93, 0.30, 0.402, 0.301, -1.737, -1.612),
+        (1.12, 0.43, 0.59, 0.395, -1.76, -1.230), (1.19, 0.51, 0.67, 0.425, -1.81, -1.160),
+        (1.45, 0.565, 0.77, 0.485, -1.83, -1.135), (1.86, 0.58, 0.805, 0.470, -1.82, -1.144),
+        (2.18, 0.52, 0.785, 0.446, -1.805, -1.192), (2.40, 0.435, 0.708, 0.377, -1.80, -1.326),
+        (2.62, 0.385, 0.608, 0.343, -1.79, -1.460), (2.83, 0.320, 0.489, 0.315, -1.762, -1.590),
+        (2.93, 0.275, 0.411, 0.295, -1.722, -1.618),
     ]
     trims = ['Pod indigo shell', 'Pod indigo shell', 'Pod azure enamel', 'Pod azure enamel',
              'Pod blue lip', 'Pod azure enamel', 'Pod indigo shell', 'Gunmetal', 'Pod indigo shell', 'Pod indigo shell']
@@ -94,14 +95,14 @@ def tub():
         # Slim dark panels on the swept side wall keep the blue hull readable.
         outer = Vector((float(side) * 0.981, 0.167, 0.096)).normalized()
         across = Vector((-0.168, float(side) * 0.986, 0)).normalized()
-        uplink = Face(zone, (side * 0.806, 2.064, -1.332), across, outer.cross(across))
-        uplink.prism(0, 0, 0.002, trapezoid(0.61, 0.47, 0.208, 0.040), 0.047, 0.012, 'Pod indigo shell')
-        uplink.prism(0, 0.013, 0.029, trapezoid(0.532, 0.402, 0.150, 0.034), 0.019, 0.006, 'Pod black gasket')
+        uplink = Face(zone, (side * 0.746, 1.979, -1.378), across, outer.cross(across))
+        uplink.prism(0, 0, 0.002, trapezoid(0.48, 0.405, 0.160, 0.032), 0.047, 0.012, 'Pod indigo shell')
+        uplink.prism(0, 0.006, 0.029, trapezoid(0.413, 0.347, 0.112, 0.025), 0.019, 0.006, 'Pod black gasket')
         for i in range(6):
-            uplink.panel((i - 2.5) * 0.061, 0.014, 0.041, 0.036, 0.068 - (i % 3) * 0.004,
+            uplink.panel((i - 2.5) * 0.046, 0.008, 0.041, 0.026, 0.047 - (i % 3) * 0.004,
                          0.010, 0.006, 0.002, 'Gunmetal')
-        for x in (-0.221, 0.221):
-            bolt(uplink, x, 0.009, 0.041, 0.010)
+        for x in (-0.172, 0.172):
+            bolt(uplink, x, 0.006, 0.041, 0.009)
 
     floor = Face(zone, (0, 2.02, -1.763), (1, 0, 0), (0, 1, 0))
     floor.prism(0, 0.0, -0.003, trapezoid(0.851, 1.326, 1.798, 0.113), 0.14, 0.028, 'Pod indigo shell')
@@ -122,24 +123,26 @@ def tub():
 def armrests():
     zone = BASE + ' · gold lever motor housings'
     for side in (-1, 1):
-        plate = Face(zone, (side * 0.72, 2.14, -1.183), (1, 0, 0), (0, 1, 0))
-        plate.panel(side * 0.009, -0.101, 0.018, 0.404, 0.631, 0.185, 0.071, 0.025, 'Pod indigo shell')
-        plate.panel(side * 0.009, -0.101, 0.101, 0.362, 0.549, 0.054, 0.065, 0.017, 'Pod azure enamel')
-        plate.panel(-side * 0.011, -0.106, 0.131, 0.287, 0.475, 0.019, 0.052, 0.007, 'Gunmetal')
-        plate.prism(0, 0, 0.124, round_profile(0.097, 16, pi / 16), 0.049, 0.012, 'Pod blue lip')
-        plate.prism(0, 0, 0.130, round_profile(0.070, 20, pi / 20), 0.019, 0.008, 'Pod black gasket')
-        plate.prism(0, 0, 0.132, round_profile(0.046, 20), 0.008, 0.003, 'Recess')
-        for xx, yy in [(-0.104, 0.105), (0.105, 0.104), (-0.103, -0.280), (0.103, -0.280)]:
-            bolt(plate, xx, yy, 0.143, 0.010)
+        x, y, z = LEVER_PIVOT
+        plate = Face(zone, (side * x, y, z - 0.147), (1, 0, 0), (0, 1, 0))
+        plate.panel(side * 0.025, -0.090, 0.018, 0.330, 0.544, 0.150, 0.063, 0.024, 'Pod indigo shell')
+        plate.panel(side * 0.025, -0.090, 0.090, 0.304, 0.510, 0.047, 0.052, 0.013, 'Pod azure enamel')
+        plate.panel(side * 0.013, -0.094, 0.119, 0.245, 0.435, 0.018, 0.044, 0.006, 'Gunmetal')
+        plate.prism(0, 0, 0.122, round_profile(0.086, 16, pi / 16), 0.049, 0.012, 'Pod blue lip')
+        plate.prism(0, 0, 0.127, round_profile(0.065, 20, pi / 20), 0.019, 0.008, 'Pod black gasket')
+        plate.prism(0, 0, 0.130, round_profile(0.047, 20), 0.008, 0.003, 'Recess')
+        for xx in (-0.087, 0.087):
+            for yy in (0.085, -0.272):
+                bolt(plate, xx, yy, 0.131, 0.009)
         for i in range(3):
-            y = -0.176 - i * 0.049
-            plate.panel(side * 0.057, y, 0.147, 0.109, 0.031, 0.016, 0.010, 0.005, 'Pod ochre joint')
-            plate.panel(side * 0.057, y, 0.156, 0.092, 0.022, 0.009, 0.008, 0.003,
+            row = -0.152 - i * 0.041
+            plate.panel(side * 0.061, row, 0.133, 0.091, 0.028, 0.016, 0.009, 0.005, 'Pod ochre joint')
+            plate.panel(side * 0.061, row, 0.142, 0.075, 0.019, 0.009, 0.007, 0.003,
                         'Pod golden yellow' if i == 2 else 'Pod honey guide')
         for i in range(4):
-            plate.panel(-side * 0.074, -0.133 - i * 0.047, 0.143, 0.075, 0.011, 0.005, 0.004, 0.002, 'Pod black gasket')
-        plate.panel(side * 0.125, -0.006, 0.144, 0.019, 0.092, 0.008, 0.005, 0.002, 'Pod indigo shell')
-        plate.panel(side * 0.125, -0.006, 0.150, 0.008, 0.069, 0.005, 0.003, 0.001, 'Cyan aperture')
+            plate.panel(-side * 0.052, -0.133 - i * 0.036, 0.132, 0.062, 0.009, 0.005, 0.004, 0.002, 'Pod black gasket')
+        plate.panel(side * 0.102, -0.006, 0.132, 0.016, 0.083, 0.008, 0.005, 0.002, 'Pod indigo shell')
+        plate.panel(side * 0.102, -0.006, 0.138, 0.007, 0.056, 0.005, 0.003, 0.001, 'Cyan aperture')
 
 
 def pedals():
@@ -158,61 +161,61 @@ def pedals():
 def center_nose():
     zone = BASE + ' · tapered gold avionics nose'
     stations = [
-        (2.107, 0.067, -1.573, -1.205), (2.237, 0.102, -1.611, -1.058),
-        (2.385, 0.230, -1.642, -0.901), (2.497, 0.335, -1.661, -0.824),
-        (2.641, 0.399, -1.675, -0.850), (2.789, 0.340, -1.685, -1.164),
-        (2.909, 0.267, -1.681, -1.429), (2.951, 0.232, -1.653, -1.545),
+        (2.087, 0.049, -1.559, -1.304), (2.175, 0.082, -1.577, -1.171),
+        (2.265, 0.099, -1.610, -1.088), (2.342, 0.108, -1.634, -1.078),
+        (2.458, 0.153, -1.647, -1.151), (2.612, 0.196, -1.660, -1.273),
+        (2.752, 0.176, -1.681, -1.392), (2.867, 0.134, -1.684, -1.490),
+        (2.957, 0.105, -1.677, -1.568),
     ]
     sections = []
     for fore, span, low, high in stations:
-        span *= 0.86
-        shoulder = min(0.054, span * 0.21)
-        panel = [(-span * 0.74, low), (span * 0.74, low), (span, low + 0.072),
-                 (span, high - 0.089), (span - shoulder, high - 0.015), (span * 0.60, high),
-                 (-span * 0.60, high), (-span + shoulder, high - 0.015), (-span, high - 0.089), (-span, low + 0.072)]
+        shoulder = min(0.046, span * 0.24)
+        height = high - low
+        heel = min(0.066, height * 0.17)
+        bevel = min(0.050, height * 0.20)
+        panel = [(-span * 0.74, low), (span * 0.74, low), (span, low + heel),
+                 (span, high - bevel), (span - shoulder, high - 0.012), (span * 0.73, high),
+                 (-span * 0.73, high), (-span + shoulder, high - 0.012), (-span, high - bevel), (-span, low + heel)]
         sections.append([(x, fore, z) for x, z in reversed(panel)])
     loft(zone, sections, ['Pod ochre joint', 'Pod golden yellow', 'Pod gold edge', 'Pod golden yellow',
                          'Pod golden yellow', 'Pod golden yellow', 'Pod gold edge', 'Pod golden yellow',
                          'Pod ochre joint', 'Pod indigo shell'], 'Pod ochre joint')
 
-    cap = Face(zone, (0, 2.466, -0.842), (1, 0, 0), (0, 0.947, 0.321))
-    cap.prism(0, -0.006, -0.013, trapezoid(0.547, 0.252, 0.219, 0.031), 0.090, 0.018, 'Pod indigo shell')
-    cap.prism(0, 0, 0.042, trapezoid(0.508, 0.241, 0.191, 0.026), 0.029, 0.008, 'Pod azure enamel')
-    cap.panel(0, 0.012, 0.063, 0.285, 0.054, 0.015, 0.012, 0.004, 'Pod dark lens')
-    cap.panel(0, 0.013, 0.072, 0.161, 0.016, 0.004, 0.005, 0.001, 'Cyan aperture')
+    cap = Face(zone, (0, 2.265, -1.087), (1, 0, 0), (0, 0.834, 0.551))
+    cap.prism(0, -0.006, 0.006, trapezoid(0.216, 0.141, 0.146, 0.023), 0.050, 0.013, 'Pod indigo shell')
+    cap.prism(0, 0, 0.030, trapezoid(0.196, 0.123, 0.118, 0.018), 0.022, 0.006, 'Pod azure enamel')
+    cap.panel(0, 0.008, 0.042, 0.131, 0.031, 0.009, 0.008, 0.003, 'Pod dark lens')
+    cap.panel(0, 0.009, 0.048, 0.068, 0.009, 0.003, 0.003, 0.001, 'Cyan aperture')
     for side in (-1, 1):
-        bolt(cap, side * 0.181, 0.044, 0.060, 0.011)
+        bolt(cap, side * 0.077, 0.009, 0.044, 0.006)
 
-    slope = Face(zone, (0, 2.775, -1.112), (-1, 0, 0), (0, -0.421, 0.907))
-    slope.prism(0, -0.004, 0.018, trapezoid(0.464, 0.274, 0.376, 0.044), 0.029, 0.010, 'Pod gold edge')
-    slope.prism(0, -0.003, 0.034, trapezoid(0.397, 0.219, 0.326, 0.037), 0.024, 0.007, 'Pod ochre joint')
-    slope.prism(0, -0.003, 0.048, trapezoid(0.365, 0.189, 0.287, 0.029), 0.012, 0.004, 'Recess')
-    for i in range(7):
-        slope.panel(0, -0.114 + i * 0.036, 0.060, 0.169 + i * 0.025, 0.015, 0.022,
-                    0.008, 0.005, 'Pod golden yellow')
+    slope = Face(zone, (0, 2.521, -1.200), (1, 0, 0), (0, 0.781, -0.624))
     for side in (-1, 1):
-        bolt(slope, side * 0.246, 0.116, 0.025, 0.012, hot=True)
-        panel = Face(zone, (side * 0.330, 2.644, -1.140), (0, float(side), 0), (0, 0, 1))
-        panel.panel(0, 0, 0.005, 0.198, 0.212, 0.039, 0.039, 0.009, 'Pod ochre joint')
-        panel.panel(0, 0, 0.028, 0.150, 0.157, 0.016, 0.024, 0.004, 'Recess')
-        for i in range(4):
-            panel.panel(0, 0.044 - i * 0.028, 0.043, 0.124, 0.014, 0.016, 0.006, 0.003, 'Pod golden yellow')
+        # Two shallow vent banks follow the wedge instead of sitting on a raised shield.
+        center = side * 0.058
+        slope.prism(center, 0.024, 0.006, trapezoid(0.104, 0.083, 0.212, 0.013), 0.014, 0.004, 'Pod gold edge')
+        slope.prism(center, 0.024, 0.011, trapezoid(0.087, 0.066, 0.193, 0.010), 0.009, 0.003, 'Pod ochre joint')
+        slope.prism(center, 0.024, 0.015, trapezoid(0.076, 0.061, 0.176, 0.008), 0.005, 0.002, 'Recess')
+        for i in range(6):
+            slope.panel(center, -0.039 + i * 0.025, 0.019, 0.059 + i * 0.003, 0.010,
+                        0.010, 0.004, 0.002, 'Pod golden yellow')
+        bolt(slope, side * 0.098, 0.147, 0.010, 0.007, hot=True)
 
-    prow = Face(zone, (0, 2.928, -1.578), (-1, 0, 0), (0, 0, 1))
-    prow.panel(0, 0, 0.012, 0.383, 0.096, 0.059, 0.038, 0.011, 'Pod indigo shell')
-    prow.panel(0, 0.005, 0.044, 0.312, 0.044, 0.012, 0.014, 0.004, 'Gunmetal')
-    print_label(prow, 0, 0.006, 0.052, 'SPZ', 0.025)
+    prow = Face(zone, (0, 2.956, -1.617), (-1, 0, 0), (0, 0, 1))
+    prow.panel(0, 0, 0.010, 0.197, 0.082, 0.027, 0.025, 0.008, 'Pod indigo shell')
+    prow.panel(0, 0, 0.024, 0.158, 0.040, 0.010, 0.010, 0.004, 'Gunmetal')
+    print_label(prow, 0, 0.001, 0.032, 'SPZ', 0.019)
 
 
 def backrest():
     zone = BACK + ' · cantilevered blue C-support'
     stations = [
-        (1.275, -1.595, 0.407, 0.151), (1.242, -1.514, 0.482, 0.171),
-        (1.179, -1.146, 0.544, 0.177), (1.163, -0.782, 0.483, 0.150),
-        (1.187, -0.391, 0.472, 0.137), (1.239, -0.135, 0.520, 0.139),
-        (1.366, 0.014, 0.591, 0.131), (1.548, 0.036, 0.639, 0.116),
-        (1.799, 0.032, 0.656, 0.108), (1.949, 0.011, 0.592, 0.096),
-        (2.015, -0.008, 0.533, 0.067),
+        (1.258, -1.595, 0.368, 0.116), (1.217, -1.494, 0.443, 0.129),
+        (1.179, -1.146, 0.487, 0.133), (1.156, -0.790, 0.428, 0.108),
+        (1.136, -0.388, 0.407, 0.097), (1.175, -0.067, 0.439, 0.097),
+        (1.284, 0.125, 0.478, 0.094), (1.446, 0.174, 0.502, 0.085),
+        (1.676, 0.190, 0.504, 0.078), (1.838, 0.173, 0.466, 0.071),
+        (1.901, 0.153, 0.419, 0.057),
     ]
     sections = []
     for i, (fore, height, span, gauge) in enumerate(stations):
@@ -226,8 +229,8 @@ def backrest():
                          'Pod indigo shell', 'Pod indigo shell', 'Pod azure enamel', 'Pod blue lip'], 'Pod azure enamel')
 
     padding = BACK + ' · fitted graphite cushions'
-    for fore, z, width, height, incline in [(1.372, -1.193, 0.758, 0.310, -0.18), (1.323, -0.894, 0.753, 0.321, -0.05),
-                                             (1.318, -0.587, 0.659, 0.294, 0.06), (1.373, -0.330, 0.505, 0.162, 0.32)]:
+    for fore, z, width, height, incline in [(1.321, -1.195, 0.722, 0.320, -0.14), (1.254, -0.871, 0.722, 0.330, -0.04),
+                                             (1.225, -0.544, 0.611, 0.331, 0.02), (1.270, -0.239, 0.433, 0.223, 0.18)]:
         face = Face(padding, (0, fore, z), (-1, 0, 0), (0, incline, (1 - incline ** 2) ** 0.5))
         face.prism(0, 0, 0.007, trapezoid(width * 0.91, width, height, 0.066), 0.056, 0.014, 'Pod black gasket')
         face.prism(0, 0.003, 0.042, trapezoid(width * 0.84, width * 0.92, height - 0.039, 0.069), 0.067, 0.028, 'Pod padding welt')
@@ -237,41 +240,41 @@ def backrest():
 
     outer = BACK + ' · blue armature anchor plates'
     for side in (-1, 1):
-        heel = Face(outer, (side * 0.522, 1.316, -1.356), (0, float(side), 0), (0, 0.19, 0.982))
+        heel = Face(outer, (side * 0.441, 1.272, -1.348), (0, float(side), 0), (0, 0.19, 0.982))
         heel.panel(0, 0, 0.012, 0.423, 0.362, 0.111, 0.066, 0.023, 'Pod azure enamel')
         heel.panel(0, 0, 0.072, 0.328, 0.276, 0.040, 0.053, 0.011, 'Pod indigo shell')
         louver(heel, 0.001, -0.022, 4, 0.192, 0.033, 0.096)
         for x in (-0.118, 0.118):
             bolt(heel, x, 0.083, 0.093, 0.011)
 
-        crown_side = Face(outer, (side * 0.502, 1.357, -0.156), (0, float(side), 0), (0, -0.273, 0.962))
-        crown_side.panel(0, 0, 0.019, 0.299, 0.237, 0.070, 0.063, 0.016, 'Pod azure enamel')
-        crown_side.panel(0, 0, 0.058, 0.250, 0.166, 0.027, 0.039, 0.009, 'Pod indigo shell')
-        crown_side.panel(0, 0, 0.074, 0.112, 0.020, 0.008, 0.005, 0.002, 'Pod blue lip')
-        for x in (-0.087, 0.087):
-            bolt(crown_side, x, 0, 0.074, 0.012)
+        crown_side = Face(outer, (side * 0.423, 1.235, -0.009), (0, float(side), 0), (0, -0.273, 0.962))
+        crown_side.panel(0, 0, 0.019, 0.237, 0.190, 0.062, 0.045, 0.013, 'Pod azure enamel')
+        crown_side.panel(0, 0, 0.054, 0.190, 0.135, 0.023, 0.025, 0.007, 'Pod indigo shell')
+        crown_side.panel(0, 0, 0.068, 0.086, 0.016, 0.007, 0.007, 0.002, 'Pod blue lip')
+        for x in (-0.063, 0.063):
+            bolt(crown_side, x, 0, 0.068, 0.010)
 
     shade = BACK + ' · overhead optical controls'
-    hood = Face(shade, (0, 1.82, -0.051), (1, 0, 0), (0, -0.899, -0.438))
-    hood.prism(0, 0.0, 0.004, trapezoid(0.992, 0.865, 0.303, 0.060), 0.071, 0.014, 'Pod indigo shell')
-    hood.prism(0, 0.008, 0.045, trapezoid(0.877, 0.741, 0.245, 0.048), 0.038, 0.011, 'Pod black gasket')
-    hood.panel(-0.174, 0.012, 0.069, 0.240, 0.153, 0.022, 0.023, 0.007, 'Gunmetal')
-    hood.panel(-0.174, 0.012, 0.082, 0.205, 0.119, 0.012, 0.020, 0.004, 'Pod dark lens')
-    hood.panel(-0.174, 0.012, 0.089, 0.096, 0.020, 0.005, 0.007, 0.002, 'Cyan aperture')
+    hood = Face(shade, (0, 1.69, 0.115), (1, 0, 0), (0, -0.996, -0.090))
+    hood.prism(0, 0, 0.004, trapezoid(0.810, 0.710, 0.248, 0.044), 0.056, 0.011, 'Pod indigo shell')
+    hood.prism(0, 0.004, 0.037, trapezoid(0.727, 0.644, 0.206, 0.034), 0.030, 0.008, 'Pod black gasket')
+    hood.panel(-0.143, 0.004, 0.055, 0.171, 0.121, 0.017, 0.018, 0.006, 'Gunmetal')
+    hood.panel(-0.143, 0.004, 0.066, 0.142, 0.095, 0.009, 0.013, 0.003, 'Pod dark lens')
+    hood.panel(-0.143, 0.004, 0.071, 0.073, 0.016, 0.004, 0.005, 0.002, 'Cyan aperture')
     for row in range(2):
         for key in range(4):
-            x, y = 0.042 + key * 0.065, 0.039 - row * 0.059
-            hood.panel(x, y, 0.072, 0.057, 0.042, 0.014, 0.007, 0.004, 'Pod ochre joint')
-            hood.panel(x, y, 0.083, 0.044, 0.030, 0.009, 0.006, 0.003, 'Pod honey guide')
+            x, y = 0.037 + key * 0.053, 0.028 - row * 0.048
+            hood.panel(x, y, 0.056, 0.046, 0.036, 0.011, 0.006, 0.003, 'Pod ochre joint')
+            hood.panel(x, y, 0.064, 0.034, 0.026, 0.007, 0.005, 0.002, 'Pod honey guide')
     for side in (-1, 1):
-        bolt(hood, side * 0.349, 0.018, 0.069, 0.011)
+        bolt(hood, side * 0.282, 0.013, 0.055, 0.009)
 
-    fascia = Face(shade, (0, 1.974, -0.031), (-1, 0, 0), (0, -0.272, 0.962))
-    fascia.prism(0, 0, 0.015, trapezoid(0.958, 0.837, 0.154, 0.044), 0.074, 0.014, 'Pod azure enamel')
-    fascia.prism(0, -0.003, 0.057, trapezoid(0.767, 0.683, 0.105, 0.027), 0.035, 0.010, 'Pod dark lens')
+    fascia = Face(shade, (0, 1.875, 0.141), (-1, 0, 0), (0, -0.272, 0.962))
+    fascia.prism(0, 0, 0.013, trapezoid(0.756, 0.667, 0.115, 0.034), 0.052, 0.012, 'Pod azure enamel')
+    fascia.prism(0, -0.003, 0.046, trapezoid(0.604, 0.537, 0.079, 0.020), 0.026, 0.007, 'Pod dark lens')
     for side in (-1, 1):
-        fascia.panel(side * 0.266, -0.004, 0.078, 0.098, 0.014, 0.005, 0.005, 0.002, 'Cyan aperture')
-    print_label(fascia, 0, -0.005, 0.076, 'SPACER', 0.023)
+        fascia.panel(side * 0.202, -0.004, 0.062, 0.074, 0.012, 0.004, 0.004, 0.002, 'Cyan aperture')
+    print_label(fascia, 0, -0.005, 0.060, 'SPACER', 0.019)
 
 
 def studio_scene():

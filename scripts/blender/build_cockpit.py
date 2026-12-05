@@ -585,11 +585,12 @@ def seat_module():
         bolt(crown, sign * 0.374, -0.081, 0.177, 0.014)
         crown.panel(sign * 0.416, -0.018, 0.176, 0.041, 0.011, 0.007, 0.004, 0.002, 'Cyan aperture')
 
-    back = Face(zone, (0, 1.257, -1.251), (1, 0, 0), (0, 0.103, 0.995))
-    back.prism(0, 0.014, -0.014, trapezoid(0.79, 1.08, 0.813, 0.102), 0.185, 0.039, 'Azure forged alloy')
-    back.prism(0, 0.003, 0.088, trapezoid(0.658, 0.917, 0.70, 0.075), 0.091, 0.037, 'Graphite upholstery')
+    # The flight station's low lumbar support exposes the shoulder and spine rig.
+    back = Face(zone, (0, 1.257, -1.373), (1, 0, 0), (0, 0.103, 0.995))
+    back.prism(0, 0.014, -0.014, trapezoid(0.685, 0.985, 0.623, 0.091), 0.160, 0.036, 'Azure forged alloy')
+    back.prism(0, 0.003, 0.075, trapezoid(0.574, 0.839, 0.535, 0.065), 0.084, 0.031, 'Graphite upholstery')
     for i in range(3):
-        back.panel(0, -0.136 + i * 0.122, 0.137, 0.632 - i * 0.032, 0.104, 0.049, 0.040, 0.017, 'Graphite upholstery')
+        back.panel(0, -0.125 + i * 0.094, 0.118, 0.564 - i * 0.032, 0.078, 0.043, 0.031, 0.014, 'Graphite upholstery')
     seat = Face(zone, (0, 1.80, -1.50), (1, 0, 0), (0, 1, 0))
     seat.panel(0, 0, -0.034, 1.08, 0.90, 0.156, 0.128, 0.043, 'Deep indigo alloy')
     seat.panel(0, 0, 0.066, 0.94, 0.77, 0.12, 0.117, 0.038, 'Graphite upholstery')

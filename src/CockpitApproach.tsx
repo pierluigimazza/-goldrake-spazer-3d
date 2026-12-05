@@ -18,19 +18,19 @@ interface CockpitApproachProps {
 const approachSeconds = 1.84
 const swapPoint = 0.70
 const up = new Vector3(0, 1, 0)
-const flightEye = new Vector3(0.32, -0.23, -0.32)
-const flightAim = new Vector3(0.32, -0.23, -4.4)
-const interiorEye = new Vector3(0.395, -0.17, 0.04)
-const interiorAim = new Vector3(0.32, -0.205, -4.4)
+const flightEye = new Vector3(0.21, -0.15, 0.02)
+const flightAim = new Vector3(0.21, -0.15, -4.4)
+const interiorEye = new Vector3(0.28, -0.12, 0.34)
+const interiorAim = new Vector3(0.21, -0.135, -4.4)
 const exteriorEyePath = new CubicBezierCurve3(
-  new Vector3(1.98, 0.54, -4.25),
-  new Vector3(1.96, 0.49, -3.76),
-  new Vector3(1.91, 0.19, -2.36),
-  new Vector3(1.58, -0.07, -1.35),
+  new Vector3(1.64, -0.20, -4.53),
+  new Vector3(1.63, -0.17, -3.76),
+  new Vector3(1.60, -0.12, -2.36),
+  new Vector3(1.57, -0.07, -1.35),
 )
 const exteriorAimPath = new CubicBezierCurve3(
-  new Vector3(0, -0.985, -2.05),
-  new Vector3(0.03, -0.88, -2.14),
+  new Vector3(0.025, -0.965, -2.07),
+  new Vector3(0.04, -0.79, -2.14),
   new Vector3(0.08, -0.52, -2.23),
   new Vector3(0.14, -0.39, -2.38),
 )

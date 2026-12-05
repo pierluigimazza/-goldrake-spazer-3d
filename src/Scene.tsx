@@ -11,7 +11,7 @@ import { FlightCamera, type FlightInputRef } from './flight'
 import { Space, SUN_DIRECTION } from './Space'
 import { configureWindscreen } from './windscreen'
 
-const cockpitPaths = ['models/cockpit.glb?v=5', 'models/pilot-pod.glb']
+const cockpitPaths = ['models/cockpit.glb?v=6', 'models/pilot-pod.glb?v=2']
   .map(path => import.meta.env.BASE_URL + path)
 export const cockpitFieldOfView = 56
 
