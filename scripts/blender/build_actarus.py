@@ -12,6 +12,7 @@ import sys
 import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -75,7 +76,7 @@ def materials():
         "glove": finish("Actarus · crimson glove leather", "991a24", 0.55, coat=0.04, texture=surfaces["leather"], normal_strength=0.27),
         "knuckle": finish("Actarus · fine-grain red knuckle leather", "b52932", 0.46, coat=0.12),
         "crease": finish("Actarus · cabernet binding and leather creases", "551019", 0.67),
-        "crimson": finish("Actarus · satin scarlet enamel", "b32432", 0.43, metal=0.20),
+        "crimson": finish("Actarus · scarlet ornament enamel", "cf1e32", 0.40, metal=0.13),
         "armor": finish("Actarus · matte carbon-black resin", "16171c", 0.52, metal=0.11, coat=0.07,
                         texture=surfaces["graphite"], normal_strength=0.17),
         "armor_top": finish("Actarus · black satin edge resin", "26272c", 0.49, metal=0.16, coat=0.08,
@@ -85,14 +86,15 @@ def materials():
         "rubber": finish("Actarus · graphite elastomer", "171a25", 0.56),
         "gasket": finish("Actarus · cool-gray shell gasket", "79848e", 0.53, metal=0.24),
         "dark_alloy": finish("Actarus · dark lever alloy", "2a2e3b", 0.36, metal=0.58),
-        "metal": finish("Actarus · brushed argent ear inserts", "a5aeb7", 0.50, metal=0.44,
-                        texture=surfaces["silver"], normal_strength=0.10),
         "silver": finish("Actarus · cool satin silver pressure shell", "acb4bc", 0.50, metal=0.53,
                          texture=surfaces["silver"], normal_strength=0.12),
-        "visor": finish("Actarus · graded smoked teal eye glazing", "154c56", 0.34, metal=0.22,
-                        texture=surfaces.get("teal"), normal_strength=0.07),
-        "warm_silver": finish("Actarus · satin gold forehead, cheek and chin shield", "c5963b", 0.44, metal=0.49,
-                              texture=surfaces["gold_mask"], normal_strength=0.12),
+        "silver_rim": finish("Actarus · polished silver rim and ear housing", "b9bec3", 0.33, metal=0.58),
+        "neck_guard": finish("Actarus · black nape guard insert", "20242a", 0.51, metal=0.13),
+        "cobalt": finish("Actarus · cobalt ceramic hub and temple inserts", "5a83b9", 0.32, metal=0.28),
+        "visor": finish("Actarus · recessed smoked green visor", "081b19", 0.24, metal=0.19,
+                        texture=surfaces["smoke"], normal_strength=0.06),
+        "yellow": finish("Actarus · canary-painted face shield", "e3ca22", 0.35, metal=0.025,
+                         texture=surfaces["yellow_mask"], normal_strength=0.12),
         "gold": finish("Spacer · anodized golden control rings", "e7af45", 0.32, metal=0.58, coat=0.27),
         "gold_edge": finish("Spacer · polished gold machining", "f4ca67", 0.28, metal=0.65, coat=0.20),
         "gold_shade": finish("Spacer · recessed brass", "88612e", 0.37, metal=0.57),
@@ -393,18 +395,19 @@ def torso(part, lower, m):
 
 
 HELMET_FORM = (
-    (-0.157, 0.045, 0.073, 0.004), (-0.149, 0.061, 0.088, 0.003),
-    (-0.130, 0.083, 0.103, -0.003), (-0.108, 0.103, 0.114, -0.007),
-    (-0.079, 0.119, 0.127, -0.009), (-0.051, 0.130, 0.137, -0.008),
-    (-0.020, 0.137, 0.143, -0.008), (0.017, 0.137, 0.144, -0.007),
-    (0.051, 0.132, 0.138, -0.006), (0.077, 0.124, 0.126, -0.004),
-    (0.100, 0.115, 0.111, -0.002), (0.122, 0.098, 0.094, -0.002),
-    (0.140, 0.073, 0.071, 0.000), (0.152, 0.046, 0.046, 0.000),
-    (0.159, 0.017, 0.019, 0.000), (0.160, 0.006, 0.008, 0.000),
+    (-0.165, 0.050, 0.074, 0.004), (-0.156, 0.074, 0.091, 0.004),
+    (-0.142, 0.092, 0.104, 0.002), (-0.126, 0.101, 0.110, -0.003),
+    (-0.108, 0.109, 0.116, -0.007), (-0.079, 0.122, 0.128, -0.009),
+    (-0.051, 0.131, 0.138, -0.008), (-0.020, 0.137, 0.144, -0.008),
+    (0.017, 0.137, 0.144, -0.007), (0.051, 0.133, 0.138, -0.006),
+    (0.077, 0.125, 0.126, -0.004), (0.100, 0.116, 0.111, -0.002),
+    (0.122, 0.098, 0.094, -0.002), (0.140, 0.073, 0.071, 0.000),
+    (0.152, 0.046, 0.046, 0.000), (0.159, 0.017, 0.019, 0.000),
+    (0.160, 0.006, 0.008, 0.000),
 )
 
-NAPE_PROFILE = ((-0.157, 0), (-0.150, 0.19), (-0.138, 0.73), (-0.129, 1),
-                (-0.115, 0.79), (-0.100, 0.52), (-0.080, 0.25), (-0.058, 0.069), (-0.037, 0))
+NAPE_PROFILE = ((-0.165, 0), (-0.155, 0.30), (-0.144, 0.83), (-0.129, 1),
+                (-0.115, 0.81), (-0.100, 0.55), (-0.080, 0.22), (-0.058, 0.055), (-0.037, 0))
 
 
 def section_values(profile, axis):
@@ -419,15 +422,13 @@ def shell_point(y, angle, lift=0):
     c, s = cos(angle), sin(angle)
     rear = max(0, c)
     azimuth = abs((angle + pi) % tau - pi)
-    flair = section_values(NAPE_PROFILE, y)[0] * exp(-((azimuth - 0.86) / 0.327)**2)
-    center_ridge = 0.0084 * gaussian(azimuth, y, 0, 0.016, 0.40, 0.122)
-    side_facet = 0.0058 * gaussian(azimuth, y, 0.74, -0.020, 0.25, 0.098)
-    cheek = 0.007 * rear * (1 - rear) * exp(-((y + 0.041) / 0.074)**2)
-    rise = 0.010 * abs(s)**0.86 * rear * exp(-((y + 0.099) / 0.043)**2)
-    nape = -0.004 * rear**3 * exp(-((y + 0.132) / 0.042)**2)
-    return HEAD + Vector(((width + lift) * powered(s, 0.91) + copysign(0.030 * flair, s),
-                          y + rise + nape - 0.016 * flair,
-                          center + (depth + lift) * powered(c, 0.82) - cheek + 0.024 * flair + center_ridge - side_facet))
+    flare = section_values(NAPE_PROFILE, y)[0] * exp(-((azimuth - 0.74) / 0.55)**2)
+    center_ridge = 0.0047 * gaussian(azimuth, y, 0, 0.025, 0.58, 0.115)
+    rise = 0.008 * abs(s)**0.86 * rear * exp(-((y + 0.095) / 0.049)**2)
+    nape_tip = -0.006 * rear**3 * exp(-((y + 0.136) / 0.042)**2)
+    return HEAD + Vector(((width + lift) * powered(s, 0.92) + copysign(0.020 * flare, s),
+                          y + rise + nape_tip - 0.013 * flare,
+                          center + (depth + lift) * powered(c, 0.84) + 0.016 * flare + center_ridge))
 
 
 def pressure_shell(part, m):
@@ -441,7 +442,7 @@ def pressure_shell(part, m):
         rings.append([shell_point(y, angle) for angle in angles])
         texcoords.extend((0.5 + angle * 0.44, 0.5 + y * 8.5) for angle in angles)
     points, faces = loop_loft(rings)
-    part.mesh("Contoured satin-silver rear helmet and tapered nape", points, faces, [m["silver"]], uv=texcoords)
+    part.mesh("Rounded satin silver dome with swept nape", points, faces, [m["silver"]], uv=texcoords)
 
 
 def molded_blade(part, name, outline, depth, material):
@@ -476,91 +477,202 @@ def fin_joint(part, points, m):
     part.mesh("Fine fitted cheek-shell seam", vertices, faces, [m["gasket"]])
 
 
+def laminate(front, back, faces):
+    """Close a conformal two-surface mesh, including each aperture wall."""
+    edge_counts = {}
+    for face in faces:
+        for a, b in zip(face, (*face[1:], face[0])):
+            edge = tuple(sorted((a, b)))
+            edge_counts[edge] = edge_counts.get(edge, 0) + 1
+    count = len(front)
+    reverse = [tuple(i + count for i in reversed(face)) for face in faces]
+    walls = [(a, b, b + count, a + count) for (a, b), uses in edge_counts.items() if uses == 1]
+    return front + back, faces + reverse + walls, len(walls)
+
+
+def neck_guard(part, m):
+    """Fit the black rear insert into a thin continuous silver frame."""
+    arcs = sorted({i / 40 for i in range(-40, 41)} | {-0.986, -0.972, 0.972, 0.986})
+    heights = ((0, 0.0020), (0.035, 0.0058), (0.077, 0.0073), (0.113, 0.0069),
+               (0.150, 0.0040), (0.250, 0.0044), (0.375, 0.0047), (0.50, 0.0049),
+               (0.625, 0.0049), (0.750, 0.0045), (0.860, 0.0043), (0.899, 0.0068),
+               (0.946, 0.0070), (0.979, 0.0057), (1.0, 0.0021))
+    front, back, faces, indices = [], [], [], []
+    for row, (t, lift) in enumerate(heights):
+        for i, arc in enumerate(arcs):
+            side = abs(arc)
+            angle = 1.59 * arc
+            top = -0.096 + 0.052 * side**1.65
+            bottom = -0.157 + 0.091 * side**2.12
+            y = bottom + (top - bottom) * t
+            rear_extension = 0.011 * max(0, 1 - side**1.4) * max(0, 1 - t * 1.5)
+            guard = shell_point(y, angle, lift=lift) + Vector((0, -0.002 * (1 - t), rear_extension))
+            front.append(guard)
+            back.append(shell_point(y, angle, lift=-0.006))
+            if row and i:
+                current = row * len(arcs) + i
+                faces.append((current - len(arcs) - 1, current - len(arcs), current, current - 1))
+                previous = heights[row - 1][0]
+                rim = t <= 0.113 or previous >= 0.899 or abs((arc + arcs[i - 1]) / 2) > 0.968
+                indices.append(1 if rim else 0)
+    points, solid, walls = laminate(front, back, faces)
+    part.mesh("Black curved rear neck guard with continuous silver frame", points, solid,
+              [m["neck_guard"], m["silver_rim"]], indices + [0] * len(faces) + [1] * walls)
+
+
+def face_point(angle, y, offset):
+    point = shell_point(y, pi - angle)
+    outward = Vector((sin(angle), 0.0, -cos(angle)))
+    a = abs(angle)
+    brow_facets = 0.015 * max(0, 1 - a / 0.69) * exp(-((y - 0.088) / 0.062)**2)
+    cheek = 0.0065 * gaussian(a, y, 0.73, -0.061, 0.27, 0.047)
+    chin = 0.0098 * gaussian(a, y, 0.05, -0.104, 0.63, 0.052)
+    return point + outward * (offset + brow_facets + cheek + chin)
+
+
 def mirrored_outline(half):
     return [*half, *((-angle, y) for angle, y in reversed(half[1:-1]))]
 
 
-def face_point(angle, y, offset, lens=False):
-    point = shell_point(y, pi - angle)
-    outward = Vector((sin(angle), 0.0, -cos(angle)))
-    a = abs(angle)
-    brow = 0.0088 * gaussian(a, y, 0.13, 0.102, 0.47, 0.059)
-    chin = 0.0081 * gaussian(a, y, 0.07, -0.125, 0.44, 0.041)
-    nose_bridge = 0.0068 * gaussian(a, y, 0, -0.021, 0.27, 0.053)
-    cheekbone = 0.0062 * gaussian(a, y, 0.83, -0.057, 0.31, 0.043)
-    lens_lobe = 0.006 * gaussian(a, y, 0.63, -0.002, 0.44, 0.051) if lens else 0
-    return point + outward * (offset + brow + chin + nose_bridge + cheekbone + lens_lobe)
+def plate_perimeter(outline, corner_round):
+    """Round corners in face coordinates without softening the entire outline."""
+    perimeter = []
+    for i, item in enumerate(outline):
+        corner = Vector((item[0] * 0.13, item[1]))
+        before = Vector((outline[i - 1][0] * 0.13, outline[i - 1][1]))
+        after = Vector((outline[(i + 1) % len(outline)][0] * 0.13, outline[(i + 1) % len(outline)][1]))
+        start = corner.lerp(before, corner_round)
+        end = corner.lerp(after, corner_round)
+        perimeter.extend(start * (1 - t)**2 + corner * (2 * t * (1 - t)) + end * t**2
+                         for t in (0, 0.25, 0.50, 0.75, 1))
+    return perimeter
 
 
-def face_panel(part, name, outline, center_y, sections, material, *, lens=False):
-    perimeter = curved_outline(outline)
-    center = Vector((0, center_y))
+def inside(point, perimeter):
+    inside_polygon = False
+    for a, b in zip(perimeter, (*perimeter[1:], perimeter[0])):
+        if (a.y > point.y) != (b.y > point.y) and point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x:
+            inside_polygon = not inside_polygon
+    return inside_polygon
+
+
+def shield_volume(part, outer, apertures, material):
+    perimeters = [outer, *apertures]
+    coords, constraints = [], []
+    for contour in perimeters:
+        base = len(coords)
+        coords.extend(contour)
+        constraints.extend((base + i, base + (i + 1) % len(contour)) for i in range(len(contour)))
+    for i in range(-22, 23):
+        for j in range(-16, 17):
+            sample = Vector((i * 0.0093, j * 0.0093))
+            if inside(sample, outer) and not any(inside(sample, hole) for hole in apertures):
+                coords.append(sample)
+    vertices, _, triangles, *_ = delaunay_2d_cdt(coords, constraints, [], 0, 1e-6, False)
+    triangles_inside = []
+    for triangle in triangles:
+        center = sum((vertices[i] for i in triangle), Vector((0, 0))) / len(triangle)
+        if inside(center, outer) and not any(inside(center, hole) for hole in apertures):
+            triangles_inside.append(tuple(triangle))
+    front = [face_point(x / 0.13, y, 0.0149) for x, y in vertices]
+    back = [face_point(x / 0.13, y, -0.0055) for x, y in vertices]
+    points, faces, _ = laminate(front, back, triangles_inside)
+    uv = [(0.5 + x / 0.443, 0.5 + y / 0.307) for x, y in vertices]
+    return part.mesh("Canary shield with an open visor slot", points, faces, [material], uv=uv + uv)
+
+
+def face_inset(part, name, perimeter, center, sections, material, uv_scale):
+    center = Vector(center)
     rings, uv = [], []
     for scale, depth in sections:
         ring = []
-        for edge in perimeter:
-            angle, y = center + (edge - center) * scale
-            ring.append(face_point(angle, y, depth, lens))
-            uv.append((0.5 + angle / (2.42 if lens else 3.38), 0.5 + y / (0.125 if lens else 0.326)))
+        for point in perimeter:
+            x, y = center + (point - center) * scale
+            ring.append(face_point(x / 0.13, y, depth))
+            uv.append((0.5 + x / uv_scale[0], 0.5 + y / uv_scale[1]))
         rings.append(ring)
     points, faces = loop_loft(rings)
     return part.mesh(name, points, faces, [material], uv=uv)
 
 
 def faceplate(part, m):
-    shield = mirrored_outline(((0, 0.150), (0.24, 0.144), (0.48, 0.126), (0.72, 0.109),
-                              (1.00, 0.091), (1.25, 0.070), (1.48, 0.044), (1.60, 0.015),
-                              (1.62, -0.018), (1.48, -0.046), (1.31, -0.068), (1.08, -0.091),
-                              (0.82, -0.108), (0.57, -0.126), (0.30, -0.142), (0, -0.153)))
-    gold_sections = ((0.965, -0.013), (0.992, -0.006), (1.0, 0.000), (0.994, 0.004),
-                     (0.968, 0.007), (0.913, 0.010), (0.82, 0.012), (0.68, 0.013),
-                     (0.48, 0.014), (0.23, 0.014), (0.03, 0.014))
-    face_panel(part, "Pointed gold brow and chin shield with temple returns", shield, -0.013,
-               gold_sections, m["warm_silver"])
-    eyes = mirrored_outline(((0, 0.006), (0.12, 0.011), (0.25, 0.023), (0.43, 0.034),
-                             (0.63, 0.039), (0.83, 0.038), (0.99, 0.030), (1.11, 0.017),
-                             (1.15, 0.002), (1.11, -0.014), (0.99, -0.031), (0.83, -0.045),
-                             (0.65, -0.049), (0.47, -0.044), (0.31, -0.034), (0.16, -0.024),
-                             (0.07, -0.017), (0, -0.015)))
-    gasket = [(a * 1.055, -0.004 + (y + 0.004) * 1.16) for a, y in eyes]
-    frame_sections = ((0.988, 0.004), (1.0, 0.013), (0.994, 0.019), (0.97, 0.021),
-                      (0.84, 0.020), (0.55, 0.019), (0.06, 0.018))
-    face_panel(part, "Shadowed scroll-shaped gasket around eye lobes", gasket, -0.004,
-               frame_sections, m["rubber"], lens=True)
-    lens_sections = ((0.981, 0.016), (0.998, 0.020), (1.0, 0.024), (0.985, 0.027),
-                     (0.93, 0.031), (0.80, 0.034), (0.61, 0.036), (0.39, 0.035), (0.04, 0.034))
-    face_panel(part, "Joined organic teal eye lenses with dipped bridge", eyes, -0.005,
-               lens_sections, m["visor"], lens=True)
+    outline = mirrored_outline(((0, 0.147), (0.23, 0.137), (0.50, 0.115), (0.76, 0.103),
+                                (1.02, 0.092), (1.24, 0.077), (1.46, 0.049), (1.61, 0.020),
+                                (1.62, -0.015), (1.51, -0.045), (1.33, -0.070), (1.10, -0.089),
+                                (0.85, -0.110), (0.58, -0.127), (0.29, -0.138), (0, -0.142)))
+    eye_slot = mirrored_outline(((0, 0.020), (0.24, 0.024), (0.48, 0.031), (0.72, 0.036),
+                                  (0.93, 0.034), (1.10, 0.027), (1.19, 0.015), (1.22, 0.001),
+                                  (1.19, -0.012), (1.10, -0.023), (0.94, -0.028), (0.70, -0.031),
+                                  (0.46, -0.031), (0.22, -0.032), (0, -0.0325)))
+    slot = plate_perimeter(eye_slot, 0.25)
+    triangles = [plate_perimeter([(side * a, y) for a, y in ((1.24, 0.098), (1.53, 0.039), (1.18, 0.078))], 0.105)
+                 for side in (-1, 1)]
+    shield_volume(part, plate_perimeter(outline, 0.145), [slot], m["yellow"])
+    gasket = ((1.035, -0.005), (1.032, 0.003), (0.992, 0.0099), (0.944, 0.0105),
+              (0.66, 0.0080), (0.06, 0.0069))
+    face_inset(part, "One recessed visor gasket", slot, (0, -0.0015), gasket, m["neck_guard"], (0.32, 0.083))
+    visor = ((0.962, 0.0070), (0.954, 0.0085), (0.938, 0.0107), (0.903, 0.0118),
+             (0.805, 0.0121), (0.65, 0.0118), (0.45, 0.0112), (0.21, 0.0104), (0.035, 0.0102))
+    face_inset(part, "Inset continuous smoked green visor", slot, (0, -0.0015), visor, m["visor"], (0.32, 0.083))
+    for triangle in triangles:
+        center = sum(triangle, Vector((0, 0))) / len(triangle)
+        recess = ((1.047, -0.006), (1.015, 0.0065), (0.974, 0.0103), (0.83, 0.0104), (0.05, 0.0084))
+        face_inset(part, "Pointed black temple pocket seated above mask edge", triangle, center,
+                   recess, m["neck_guard"], (0.33, 0.31))
+        jewel = ((0.66, 0.0092), (0.64, 0.0108), (0.57, 0.0117), (0.31, 0.0117), (0.05, 0.0115))
+        face_inset(part, "Small cobalt inlaid temple triangle", triangle, center, jewel, m["cobalt"], (0.33, 0.31))
+
+
+def crown_crest(part, m):
+    """A thin swept sail with a concave forward edge and its heel seated in the dome."""
+    sections = ((0.059, 0.100, 0.147, 0.0060), (0.071, 0.100, 0.155, 0.0076),
+                (0.088, 0.097, 0.165, 0.0084), (0.105, 0.094, 0.164, 0.0083),
+                (0.122, 0.086, 0.160, 0.0078), (0.139, 0.074, 0.151, 0.0073),
+                (0.154, 0.075, 0.141, 0.0064), (0.168, 0.082, 0.128, 0.0057),
+                (0.181, 0.080, 0.115, 0.0049), (0.194, 0.074, 0.100, 0.0039),
+                (0.204, 0.065, 0.081, 0.0029), (0.211, 0.055, 0.065, 0.0019),
+                (0.216, 0.048, 0.052, 0.0009), (0.217, 0.047, 0.049, 0.0005))
+    rings = []
+    for y, leading, trailing, radius in sections:
+        ring = []
+        for i in range(32):
+            phi = i * tau / 32
+            chord = (1 - cos(phi)) * 0.5
+            thickness = radius * sin(phi) * (0.78 + 0.42 * chord)
+            ring.append(HEAD + Vector((thickness, y, leading + (trailing - leading) * chord)))
+        rings.append(ring)
+    vertices, faces = loop_loft(rings)
+    part.mesh("Swept tall scarlet crown sail", vertices, faces, [m["crimson"]])
+
+
+def ear_unit(part, side, m):
+    axis = Vector((side, 0.005, 0.24)).normalized()
+    center = HEAD + Vector((side * 0.127, -0.024, 0.027))
+    profile(part, "Thin black gasket behind ear hub", center, axis,
+            ((-0.011, 0.040), (-0.007, 0.047), (-0.001, 0.051), (0.005, 0.050), (0.009, 0.045)), m["neck_guard"], 48)
+    profile(part, "Reflective silver ear hub housing", center, axis,
+            ((0.001, 0.043), (0.006, 0.049), (0.012, 0.052), (0.022, 0.051),
+             (0.029, 0.047), (0.032, 0.041), (0.033, 0.037)), m["silver_rim"], 48)
+    profile(part, "Thin dark gasket framing cobalt disc", center, axis,
+            ((0.029, 0.040), (0.032, 0.041), (0.0338, 0.039), (0.0344, 0.035)), m["neck_guard"], 44)
+    profile(part, "Flat cobalt-periwinkle ear disk", center, axis,
+            ((0.031, 0.034), (0.033, 0.0372), (0.035, 0.0368), (0.036, 0.034)), m["cobalt"], 48)
+    fin = [HEAD + Vector((side * x, y, z)) for x, y, z in
+           ((0.143, -0.041, 0.048), (0.154, -0.010, 0.055), (0.163, 0.002, 0.090),
+            (0.166, 0.007, 0.134), (0.166, 0.012, 0.190), (0.163, 0.008, 0.198),
+            (0.159, -0.004, 0.181), (0.153, -0.016, 0.149), (0.145, -0.034, 0.104))]
+    plate(part, "Nearly horizontal scarlet ear fin", fin, (-side * 0.011, 0, 0), m["crimson"], bevel=0.0032, rounded=True)
 
 
 def helmet(part, m):
     pressure_shell(part, m)
+    neck_guard(part, m)
     faceplate(part, m)
-    crest_profile = [(0.081, -0.110), (0.113, -0.108), (0.142, -0.082), (0.169, -0.041),
-                     (0.180, 0.007), (0.174, 0.047), (0.154, 0.074), (0.145, 0.068),
-                     (0.155, 0.026), (0.149, -0.020), (0.125, -0.063), (0.090, -0.097)]
-    crest = [HEAD + Vector((0.0065, y, z)) for y, z in crest_profile]
-    plate(part, "Swept slim scarlet crown blade", crest, (-0.013, 0, 0), m["crimson"], bevel=0.0038, rounded=True)
-    tube(part, "Scarlet blade taper across upper rear crown", [
-        (shell_point(y, 0, lift=lift), width, width * 0.56) for y, lift, width in
-        ((0.090, 0.0007, 0.001), (0.106, 0.0011, 0.0025), (0.124, 0.0014, 0.0040),
-         (0.141, 0.0017, 0.0054), (0.150, 0.0021, 0.0058))
-    ], m["crimson"], sides=18)
+    crown_crest(part, m)
     for side in (-1, 1):
-        axis = (side, 0.02, 0.05)
-        center = HEAD + Vector((side * 0.129, -0.028, 0.022))
-        profile(part, "Pale streamlined silver ear cup", center, axis,
-                ((-0.011, 0.036), (-0.005, 0.043), (0.005, 0.045),
-                 (0.015, 0.040), (0.022, 0.033), (0.025, 0.025)), m["silver"], 36)
-        profile(part, "Flush brushed ear inset", center, axis,
-                ((0.0225, 0.024), (0.026, 0.0235), (0.028, 0.020), (0.0283, 0.016)), m["metal"], 32)
-        side_fin = [HEAD + Vector((side * x, y, z)) for x, y, z in
-                    ((0.143, -0.042, 0.026), (0.152, -0.019, 0.040), (0.160, 0.008, 0.073),
-                     (0.166, 0.044, 0.130), (0.162, 0.037, 0.140), (0.150, 0.010, 0.113),
-                     (0.140, -0.028, 0.069))]
-        plate(part, "Thin swept scarlet temple side blade", side_fin, (-side * 0.010, 0, 0), m["crimson"], bevel=0.0037, rounded=True)
+        ear_unit(part, side, m)
         fin_joint(part, [(side * angle, y) for angle, y in
-                         ((0.50, -0.091), (0.67, -0.074), (0.85, -0.051), (1.04, -0.024), (1.18, 0.004))], m)
+                         ((0.33, 0.127), (0.49, 0.117), (0.68, 0.103), (0.91, 0.090), (1.12, 0.079))], m)
 
 
 def pauldron(part, sign, m):
