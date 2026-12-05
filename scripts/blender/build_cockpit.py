@@ -148,8 +148,8 @@ def palette():
     pbr('Red key housing', '65112A', 0.19, 0.49, 0.23)
     pbr('Crimson key', '9B1C32', 0.14, 0.33, 0.32, emission='FF2340', strength=0.82)
     pbr('Warning diode', '811F2B', 0.19, 0.32, emission='FF4648', strength=1.65)
-    pbr('Canopy glass', '83B3D2', 0.13, 0.23, coat=0.3, alpha=0.032)
-    pbr('Canopy reflections', '9BBBD5', 0.16, 0.27, coat=0.25, alpha=0.092)
+    pbr('Canopy glass', '83B3D2', 0.03, 0.58, alpha=0.008)
+    pbr('Canopy reflections', '9BBBD5', 0.12, 0.38, alpha=0.053)
 
 
 class MeshBuffer:
@@ -269,14 +269,20 @@ class Face:
         buffer(self.zone, material).add(pts, [tuple(range(len(pts)))], [[(x, y) for x, y in shape]])
 
 
-def rail(zone, path, profile, materials):
+def rail(zone, path, profile, materials, *, miter=False):
     """Sweep a shaped, faceted extrusion around a windshield or console edge."""
     vertices = []
     forward = Vector((0, 1, 0))
-    for index, point in enumerate(path):
-        current = Vector(point)
-        tangent = Vector(path[min(index + 1, len(path) - 1)]) - Vector(path[max(index - 1, 0)])
-        outside = tangent.cross(forward).normalized()
+    points = [Vector(point) for point in path]
+    for index, current in enumerate(points):
+        before = points[max(index - 1, 0)]
+        after = points[min(index + 1, len(points) - 1)]
+        outside = (after - before).cross(forward).normalized()
+        if miter and 0 < index < len(points) - 1:
+            incoming = (current - before).cross(forward).normalized()
+            outgoing = (after - current).cross(forward).normalized()
+            bisector = (incoming + outgoing).normalized()
+            outside = bisector / bisector.dot(incoming)
         vertices.append([current + outside * across + forward * fore for across, fore in profile])
     n = len(profile)
     length = 0
@@ -298,6 +304,20 @@ def rail(zone, path, profile, materials):
 def strip(zone, path, half_width, half_depth, material):
     profile = octagon(half_width * 2, half_depth * 2, min(half_width, half_depth) * 0.42)
     rail(zone, path, profile, [material])
+
+
+def mitered_trim(zone, path, across, fore, half_width, half_depth, material):
+    section = octagon(half_width * 2, half_depth * 2, min(half_width, half_depth) * 0.42)
+    rail(zone, path, [(x + across, y + fore) for x, y in section], [material], miter=True)
+
+
+def rail_face(zone, path, segment, fraction, across=0):
+    start = Vector(path[segment])
+    end = Vector(path[segment + 1])
+    direction = end - start
+    tangent = Vector((direction.x, 0, direction.z)).normalized()
+    outward = tangent.cross(Vector((0, 1, 0)))
+    return Face(zone, start.lerp(end, fraction) + outward * across, tangent, outward)
 
 
 def rounded_path(path, subdivisions=4):
@@ -443,67 +463,61 @@ def badge(face, x, y, depth, name, width, label_size):
     print_label(face, x, y, depth + 0.007, name, label_size)
 
 
+def polygon_canopy(half):
+    """Two mirrored jambs and chamfers with a single straight roof segment."""
+    return half + [(-x, y, z) for x, y, z in reversed(half)]
+
+
 def canopy():
     zone = '01 Panoramic windshield'
 
     def window_x(x):
         return x * (0.804 if x < 0 else 0.87)
 
-    left = [(-2.70, 3.21, -1.08), (-2.72, 3.22, -0.51), (-2.67, 3.26, 0.06),
-            (-2.46, 3.32, 0.68), (-2.19, 3.39, 1.12), (-1.84, 3.45, 1.38),
-            (-1.34, 3.54, 1.47), (-0.79, 3.57, 1.51), (-0.37, 3.59, 1.53)]
-    arch = [(window_x(x), y, z) for x, y, z in mirrored_arch(left, (0, 3.60, 1.535))]
-    shell_path = [(window_x(-2.70), 3.13, -1.72)] + arch + [(window_x(2.70), 3.13, -1.72)]
+    half = [(-2.70, 3.19, -1.14), (-2.54, 3.38, 0.62), (-1.47, 3.63, 1.49)]
+    arch = [(window_x(x), y, z) for x, y, z in polygon_canopy(half)]
+    shell_path = [(window_x(-2.75), 3.14, -1.72)] + arch + [(window_x(2.75), 3.14, -1.72)]
     rail('09 Cabin roof and outer wall plates', shell_path,
          [(0.171, -0.035), (0.236, -0.093), (0.370, -0.124), (0.512, -0.213),
           (0.795, -0.338), (1.665, -0.340), (1.740, -0.286), (1.730, 0.206),
           (0.910, 0.253), (0.324, 0.134), (0.169, 0.105)],
          ['Deep indigo alloy', 'Graphite upholstery', 'Lilac titanium', 'Deep indigo alloy',
           'Violet liner', 'Azure forged alloy', 'Deep indigo alloy', 'Deep indigo alloy',
-          'Carbon ceramic', 'Violet liner', 'Deep indigo alloy'])
+          'Carbon ceramic', 'Violet liner', 'Deep indigo alloy'], miter=True)
     rail(zone, arch,
-         [(-0.109, -0.071), (-0.066, -0.148), (0.059, -0.196), (0.192, -0.191),
-          (0.260, -0.120), (0.244, 0.075), (0.153, 0.160), (-0.019, 0.153), (-0.116, 0.070)],
-         ['Rubber gasket', 'Lilac titanium', 'Deep indigo alloy', 'Azure forged alloy', 'Deep indigo alloy',
-          'Deep indigo alloy', 'Graphite upholstery', 'Violet liner', 'Rubber gasket'])
-    strip(zone, [(x * 0.985, y - 0.098, z * 0.98) for x, y, z in arch], 0.021, 0.029, 'Blue anodized edge')
-    strip(zone, [(x * 0.947, y + 0.015, z * 0.955) for x, y, z in arch], 0.027, 0.042, 'Rubber gasket')
-    strip(zone, [(x * 1.029, y - 0.075, z + 0.145) for x, y, z in arch], 0.045, 0.048, 'Violet liner')
-    strip(zone, [(x * 0.979, y + 0.067, z * 0.968) for x, y, z in arch], 0.009, 0.023, 'Brushed alloy')
+         [(-0.109, -0.071), (-0.066, -0.157), (0.038, -0.188), (0.193, -0.188),
+          (0.256, -0.130), (0.246, 0.071), (0.149, 0.155), (-0.020, 0.155), (-0.116, 0.070)],
+         ['Rubber gasket', 'Brushed alloy', 'Lilac titanium', 'Deep indigo alloy', 'Deep indigo alloy',
+          'Deep indigo alloy', 'Graphite upholstery', 'Violet liner', 'Rubber gasket'], miter=True)
+    mitered_trim(zone, arch, -0.122, -0.066, 0.022, 0.040, 'Rubber gasket')
+    mitered_trim(zone, arch, -0.105, -0.122, 0.0105, 0.012, 'Cyan aperture')
+    mitered_trim(zone, arch, 0.195, -0.185, 0.014, 0.013, 'Blue anodized edge')
+    mitered_trim(zone, arch, 0.296, -0.094, 0.024, 0.039, 'Violet liner')
 
-    for side in (-1, 1):
-        arm = [(window_x(side * x), y, z) for x, y, z in [(2.67, 3.12, -0.94), (2.67, 3.12, -0.37),
-               (2.53, 3.16, 0.24), (2.27, 3.23, 0.83), (1.89, 3.28, 1.2), (1.22, 3.37, 1.4)]]
-        if side > 0:
-            arm.reverse()
-        light_strip = [(x * 0.974, y - 0.052, z * 0.961) for x, y, z in arm]
-        strip(zone, rounded_path(arm), 0.048, 0.029, 'Deep indigo alloy')
-        strip(zone, rounded_path(light_strip), 0.0105, 0.011, 'Cyan aperture')
-        for x, y, z, angle in [(2.42, 3.11, 0.57, 1.10), (2.01, 3.21, 1.15, 0.53), (2.68, 3.07, -0.51, 1.55)]:
-            gusset = Face(zone, (window_x(side * x), y, z), (cos(angle), 0, -side * sin(angle)), (side * sin(angle), 0, cos(angle)))
-            gusset.panel(0, 0, 0.014, 0.26, 0.099, 0.075, 0.040, 0.014, 'Deep indigo alloy')
-            gusset.panel(0, 0, 0.058, 0.224, 0.072, 0.025, 0.035, 0.005, 'Lilac titanium')
-            gusset.panel(0, 0, 0.071, 0.123, 0.025, 0.007, 0.009, 0.002, 'Gunmetal')
-            for screw_x in (-0.086, 0.086):
-                bolt(gusset, screw_x, 0, 0.070, 0.013)
+    for segment, fraction in [(0, 0.64), (1, 0.34), (2, 0.18), (2, 0.82), (3, 0.66), (4, 0.36)]:
+        gusset = rail_face(zone, arch, segment, fraction, 0.077)
+        gusset.panel(0, 0, 0.192, 0.259, 0.118, 0.057, 0.034, 0.012, 'Deep indigo alloy')
+        gusset.panel(0, 0, 0.226, 0.208, 0.086, 0.020, 0.027, 0.004, 'Lilac titanium')
+        gusset.panel(0, 0, 0.238, 0.111, 0.027, 0.008, 0.009, 0.002, 'Gunmetal')
+        for screw_x in (-0.079, 0.079):
+            bolt(gusset, screw_x, 0, 0.237, 0.012)
 
-    glazing = [(x * 0.98, y + 0.115, z * 0.977) for x, y, z in arch]
-    glazing += [(window_x(x), y, z) for x, y, z in [(2.25, 3.40, -1.10), (1.39, 3.72, -0.84), (0, 3.94, -0.66),
-                (-1.39, 3.72, -0.84), (-2.25, 3.40, -1.1), (0, 3.95, 0.37)]]
+    glazing = [(x, y + 0.143, z) for x, y, z in arch]
+    glazing += [(window_x(x), y, z) for x, y, z in [(1.53, 3.72, -0.88), (0, 3.94, -0.66),
+                (-1.53, 3.72, -0.88), (0, 3.95, 0.37)]]
     center = len(glazing) - 1
     faces = [(center, i, (i + 1) % center) for i in range(center)]
     uv = [[((glazing[i][0] + 2.7) / 5.4, (glazing[i][2] + 1.1) / 2.65) for i in face] for face in faces]
     buffer('08 Panoramic glazing', 'Canopy glass').add(glazing, faces, uv, smooth=True)
-    for side in (-1, 1):
-        reflections = [
-            [(side * 2.46, 3.46, 0.58), (side * 1.99, 3.56, 1.04), (side * 1.52, 3.68, 1.29),
-             (side * 1.13, 3.75, 1.379), (side * 1.56, 3.71, 1.235), (side * 1.98, 3.57, 0.97)],
-            [(side * 2.43, 3.46, 0.47), (side * 2.07, 3.55, 0.82), (side * 1.68, 3.65, 1.10),
-             (side * 1.99, 3.60, 0.845)],
-        ]
-        for shape in reflections:
-            shape = [(window_x(x), y, z) for x, y, z in shape]
-            buffer('08 Panoramic glazing', 'Canopy reflections').add(shape, [tuple(range(len(shape)))], [[(i, 0) for i in range(len(shape))]])
+
+    for segment in (1, 3):
+        a, b = Vector(arch[segment]), Vector(arch[segment + 1])
+        inward = -((b - a).cross(Vector((0, 1, 0)))).normalized()
+        for offset, near_y, width in [(0.27, 0.161, 0.047), (0.40, 0.190, 0.024)]:
+            inset = inward * offset + Vector((0, near_y, 0))
+            start, end = a.lerp(b, 0.11) + inset, a.lerp(b, 0.89) + inset
+            sheen = [start, end, end + inward * (width * 0.32), start + inward * width]
+            buffer('08 Panoramic glazing', 'Canopy reflections').add(sheen, [(0, 1, 2, 3)], [[(0, 0), (1, 0), (1, 1), (0, 1)]])
 
 
 def cabin_cladding(arch):
@@ -515,59 +529,39 @@ def cabin_cladding(arch):
           (1.570, -0.269), (1.515, 0.097), (0.817, 0.155), (0.235, 0.140), (0.146, 0.083)],
          ['Rubber gasket', 'Deep indigo alloy', 'Lilac titanium', 'Graphite upholstery', 'Violet liner',
           'Deep indigo alloy', 'Azure forged alloy', 'Blue anodized edge', 'Deep indigo alloy',
-          'Deep indigo alloy', 'Gunmetal', 'Carbon ceramic', 'Violet liner'])
-    rail(zone, arch,
-         [(0.346, -0.183), (0.361, -0.212), (0.378, -0.217), (0.396, -0.207), (0.405, -0.186)],
-         ['Deep indigo alloy', 'Brushed alloy', 'Deep indigo alloy', 'Violet liner', 'Violet liner'])
-    rail(zone, arch,
-         [(0.570, -0.230), (0.587, -0.253), (0.610, -0.276), (0.625, -0.267),
-          (0.632, -0.236), (0.604, -0.218)],
-         ['Violet liner', 'Graphite upholstery', 'Gunmetal', 'Deep indigo alloy', 'Deep indigo alloy', 'Rubber gasket'])
-    for side in (-1, 1):
-        for x, y, z, tilt in [(1.37, 2.013, 0.754, 0.92), (1.528, 1.862, 0.226, 1.46),
-                               (1.550, 1.763, -0.399, 1.60), (1.459, 1.57, -1.17, 1.84)]:
-            tangent = Vector((cos(tilt), 0, -side * sin(tilt)))
-            outward = Vector((side * sin(tilt), 0, cos(tilt)))
-            joint = Face(zone, Vector((side * x, y, z)) + outward * 0.413, tangent, outward)
-            joint.panel(0, 0, 0.181, 0.331, 0.253, 0.076, 0.054, 0.016, 'Deep indigo alloy')
-            joint.panel(0, 0, 0.224, 0.291, 0.188, 0.035, 0.035, 0.011, 'Lilac titanium')
-            joint.panel(0, 0, 0.247, 0.232, 0.112, 0.017, 0.029, 0.005, 'Graphite upholstery')
-            for fastener in (-0.086, 0.086):
-                bolt(joint, fastener, 0, 0.257, 0.013)
-            joint.panel(0, 0, 0.257, 0.061, 0.012, 0.006, 0.004, 0.002, 'Blue status ribbon')
+          'Deep indigo alloy', 'Gunmetal', 'Carbon ceramic', 'Violet liner'], miter=True)
+    mitered_trim(zone, arch, 0.372, -0.200, 0.016, 0.013, 'Brushed alloy')
+    mitered_trim(zone, arch, 0.605, -0.257, 0.023, 0.018, 'Gunmetal')
+    for segment, fraction in [(0, 0.27), (0, 0.71), (1, 0.47), (3, 0.53), (4, 0.29), (4, 0.73)]:
+        joint = rail_face(zone, arch, segment, fraction, 0.408)
+        joint.panel(0, 0, 0.181, 0.331, 0.253, 0.076, 0.054, 0.016, 'Deep indigo alloy')
+        joint.panel(0, 0, 0.224, 0.291, 0.188, 0.035, 0.035, 0.011, 'Lilac titanium')
+        joint.panel(0, 0, 0.247, 0.232, 0.112, 0.017, 0.029, 0.005, 'Graphite upholstery')
+        for fastener in (-0.086, 0.086):
+            bolt(joint, fastener, 0, 0.257, 0.013)
+        joint.panel(0, 0, 0.257, 0.061, 0.012, 0.006, 0.004, 0.002, 'Blue status ribbon')
 
 
 def seat_module():
     zone = '02 Pilot module and overhead'
-    left = [(-1.32, 1.45, -1.51), (-1.50, 1.62, -1.06), (-1.55, 1.74, -0.54),
-            (-1.55, 1.88, 0.13), (-1.43, 1.98, 0.64), (-1.20, 2.08, 0.97),
-            (-0.91, 2.16, 1.125), (-0.60, 2.21, 1.15), (-0.34, 2.24, 1.17)]
-    arch = mirrored_arch(left, (0, 2.25, 1.18), 4)
+    half = [(-1.32, 1.45, -1.51), (-1.52, 1.90, 0.28), (-0.96, 2.24, 1.18)]
+    arch = polygon_canopy(half)
     cabin_cladding(arch)
     rail(zone, arch,
-         [(-0.085, -0.095), (-0.044, -0.174), (0.051, -0.214), (0.170, -0.202),
+         [(-0.085, -0.095), (-0.044, -0.174), (0.049, -0.207), (0.171, -0.207),
           (0.230, -0.122), (0.224, 0.11), (0.12, 0.190), (-0.036, 0.14), (-0.098, 0.052)],
          ['Deep indigo alloy', 'Blue anodized edge', 'Azure forged alloy', 'Azure forged alloy', 'Deep indigo alloy',
-          'Violet liner', 'Graphite upholstery', 'Deep indigo alloy', 'Rubber gasket'])
-    strip(zone, [(x * 0.988, y - 0.153, z - 0.009) for x, y, z in arch], 0.017, 0.024, 'Brushed alloy')
-    strip(zone, [(x * 0.945, y - 0.100, z * 0.95 - 0.014) for x, y, z in arch], 0.035, 0.027, 'Graphite upholstery')
-    for side in (-1, 1):
-        flank = [(side * 1.46, 1.59, -1.28), (side * 1.53, 1.72, -0.84),
-                 (side * 1.55, 1.82, -0.36), (side * 1.51, 1.94, 0.37), (side * 1.38, 1.99, 0.71),
-                 (side * 1.18, 2.06, 0.96)]
-        if side > 0:
-            flank.reverse()
-        strip(zone, rounded_path([(x * 1.035, y - 0.224, z + 0.048) for x, y, z in flank]), 0.023, 0.026, 'Deep indigo alloy')
-        lower_visible = [(side * 1.36, 1.67, -0.81), (side * 1.41, 1.73, -0.56),
-                         (side * 1.44, 1.82, -0.12), (side * 1.40, 1.93, 0.28)]
-        strip(zone, rounded_path(lower_visible), 0.009, 0.018, 'Blue status ribbon')
-        for x, y, z, tilt in [(1.37, 1.99, 0.76, 0.93), (1.54, 1.81, 0.16, 1.52), (1.49, 1.66, -0.52, 1.57)]:
-            attachment = Face(zone, (side * x, y, z), (cos(tilt), 0, -side * sin(tilt)), (side * sin(tilt), 0, cos(tilt)))
-            attachment.panel(0, 0, 0.163, 0.254, 0.122, 0.067, 0.026, 0.015, 'Blue anodized edge')
-            attachment.panel(0, 0, 0.205, 0.206, 0.083, 0.029, 0.021, 0.007, 'Gunmetal')
-            for sx in (-0.071, 0.071):
-                bolt(attachment, sx, 0, 0.221, 0.013)
-            attachment.panel(0, 0, 0.223, 0.046, 0.011, 0.006, 0.004, 0.001, 'Amber paint')
+          'Violet liner', 'Graphite upholstery', 'Deep indigo alloy', 'Rubber gasket'], miter=True)
+    mitered_trim(zone, arch, 0.149, -0.213, 0.016, 0.019, 'Deep indigo alloy')
+    mitered_trim(zone, arch, -0.091, -0.106, 0.029, 0.028, 'Graphite upholstery')
+    mitered_trim(zone, arch, -0.102, -0.140, 0.009, 0.011, 'Blue status ribbon')
+    for segment, fraction in [(0, 0.29), (0, 0.74), (1, 0.52), (3, 0.48), (4, 0.26), (4, 0.71)]:
+        attachment = rail_face(zone, arch, segment, fraction, 0.108)
+        attachment.panel(0, 0, 0.188, 0.254, 0.122, 0.067, 0.026, 0.015, 'Blue anodized edge')
+        attachment.panel(0, 0, 0.227, 0.206, 0.083, 0.029, 0.021, 0.007, 'Gunmetal')
+        for sx in (-0.071, 0.071):
+            bolt(attachment, sx, 0, 0.243, 0.013)
+        attachment.panel(0, 0, 0.245, 0.046, 0.011, 0.006, 0.004, 0.001, 'Amber paint')
 
     crown_mount = Face(zone, (0, 2.362, 1.090), (1, 0, 0), (0, -0.18, 0.984))
     crown_mount.prism(0, 0, -0.006, trapezoid(1.05, 0.903, 0.397, 0.078), 0.225, 0.028, 'Deep indigo alloy')
@@ -575,9 +569,9 @@ def seat_module():
     crown.prism(0, 0.019, -0.023, trapezoid(1.37, 1.04, 0.47, 0.078), 0.236, 0.032, 'Azure forged alloy')
     crown.prism(0, 0.017, 0.102, trapezoid(1.20, 0.90, 0.378, 0.059), 0.065, 0.022, 'Blue anodized edge')
     crown.prism(0, 0.014, 0.151, trapezoid(1.09, 0.816, 0.322, 0.046), 0.047, 0.013, 'Graphite upholstery')
-    crown.prism(-0.205, 0.016, 0.180, round_profile(0.117, 24), 0.048, 0.013, 'Deep indigo alloy')
-    crown.prism(-0.205, 0.016, 0.205, round_profile(0.086, 24), 0.023, 0.008, 'Brushed alloy')
-    crown.prism(-0.205, 0.016, 0.219, round_profile(0.071, 24), 0.022, 0.005, 'Obsidian lens')
+    crown.prism(-0.205, 0.016, 0.180, round_profile(0.117, 8, pi / 8), 0.048, 0.013, 'Deep indigo alloy')
+    crown.prism(-0.205, 0.016, 0.205, round_profile(0.086, 8, pi / 8), 0.023, 0.008, 'Brushed alloy')
+    crown.prism(-0.205, 0.016, 0.219, round_profile(0.071, 8, pi / 8), 0.022, 0.005, 'Obsidian lens')
     crown.prism(-0.205, 0.016, 0.229, round_profile(0.033, 20), 0.013, 0.005, 'Dark glass')
     aperture = Face(zone, crown.point(0.172, 0.012, 0.173), crown.horizontal, crown.vertical)
     aperture.panel(0, 0, 0.006, 0.404, 0.240, 0.035, 0.031, 0.008, 'Recess')

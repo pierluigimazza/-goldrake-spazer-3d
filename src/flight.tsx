@@ -18,6 +18,7 @@ export interface FlightInput {
   keys: Set<string>
   firePointers: Set<number>
   fireQueued: boolean
+  shotSequence: number
 }
 
 export type FlightInputRef = RefObject<FlightInput>
@@ -42,6 +43,7 @@ export function useFlightControls(active: boolean) {
     keys: new Set(),
     firePointers: new Set(),
     fireQueued: false,
+    shotSequence: 0,
   })
   const touch = useRef({ id: -1, x: 0, y: 0 })
 

@@ -293,6 +293,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
         pulse.distance = 0
         pulse.life = 0.93
         sim.shots += 1
+        controls.shotSequence += 1
         sim.cooldown = cooldownSeconds
         sim.pulseFlash = 1
         fireLight.current.position.copy(sim.muzzle)

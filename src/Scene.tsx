@@ -9,7 +9,7 @@ import { Combat } from './Combat'
 import { FlightCamera, type FlightInputRef } from './flight'
 import { Space, SUN_DIRECTION } from './Space'
 
-const cockpitPath = import.meta.env.BASE_URL + 'models/cockpit.glb?v=3'
+const cockpitPath = import.meta.env.BASE_URL + 'models/cockpit.glb?v=4'
 export const cockpitFieldOfView = 56
 
 // Move the cabin into camera space from the seat's right shoulder.
