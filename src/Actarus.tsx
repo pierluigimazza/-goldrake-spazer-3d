@@ -5,7 +5,7 @@ import { Euler, MathUtils, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import { axis, pitchLimit, yawLimit } from './flight'
 import type { FlightInputRef } from './flight'
 
-const pilotUrl = `${import.meta.env.BASE_URL}models/actarus.glb?v=3`
+const pilotUrl = `${import.meta.env.BASE_URL}models/actarus.glb?v=4`
 const leverLimit = MathUtils.degToRad(12)
 const jointTolerance = 0.00001
 type Side = 'L' | 'R'
@@ -176,7 +176,8 @@ export function Actarus({ input }: { input: FlightInputRef }) {
 
     const slide = axis(controls.keys, 'KeyD', 'KeyA')
     const thrust = axis(controls.keys, 'KeyW', 'KeyS')
-    const steer = MathUtils.clamp(-controls.yaw / yawLimit * 0.92 + slide * 0.63, -1, 1)
+    const heading = -controls.yaw / yawLimit
+    const steer = MathUtils.clamp(heading * 0.92 + slide * 0.63, -1, 1)
     const climb = MathUtils.clamp(controls.pitch / pitchLimit * 0.81 + thrust * 0.68, -1, 1)
     const breath = Math.sin(state.time * 1.65)
     const push = -climb * leverLimit
@@ -204,10 +205,12 @@ export function Actarus({ input }: { input: FlightInputRef }) {
     pose.leftRoll = MathUtils.damp(pose.leftRoll, lean - breath * 0.002, 12, dt)
     pose.rightRoll = MathUtils.damp(pose.rightRoll, lean + breath * 0.002, 10, dt)
 
-    // Keep Actarus' gaze level while his weight follows the seat.
+    // Let the helmet lead turns without carrying the full weight shift of the torso.
+    const headLead = MathUtils.clamp(correction, -0.5, 0.5) * 0.064
+    const headYaw = -heading * 0.047 - headLead - pose.spineYaw * 0.28
     pose.helmetPitch = MathUtils.damp(pose.helmetPitch, climb * 0.034 - pose.spinePitch * 0.62, 10, dt)
-    pose.helmetYaw = MathUtils.damp(pose.helmetYaw, -steer * 0.071 - correction * 0.064, 14, dt)
-    pose.helmetRoll = MathUtils.damp(pose.helmetRoll, -pose.spineRoll * 0.82, 11, dt)
+    pose.helmetYaw = MathUtils.damp(pose.helmetYaw, headYaw, 10.5, dt)
+    pose.helmetRoll = MathUtils.damp(pose.helmetRoll, -pose.spineRoll * 0.76, 9.5, dt)
     posePilotRig(rig, pose)
   })
 

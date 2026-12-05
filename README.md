@@ -39,7 +39,7 @@ L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degl
 
 Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. La cabina ha un guscio blu e lilla, un parabrezza panoramico con traversa diritta e raccordi diagonali, banchi di comandi rossi e un radar verde accanto al cuneo dorato.
 
-La visuale ravvicinata e orizzontale passa dietro la spalla destra di Actarus. Il busto e il casco seguono le manovre e il rinculo, mentre la cinematica inversa tiene entrambe le mani in presa sulle leve. Le mappe PBR restituiscono la trama della tuta, le cuciture e le finiture del casco.
+La visuale ravvicinata e orizzontale passa dietro la spalla destra di Actarus. Il modello riprende la calotta argentata con cresta rossa, la maschera dorata, la corazza nera con spallacci a punta e la tuta scarlatta. Il busto e il casco seguono le manovre e il rinculo, mentre la cinematica inversa tiene entrambe le mani in presa sulle leve. Le mappe PBR restituiscono la trama della tuta e le finiture del casco.
 
 Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni, le ombre, il bloom e le particelle sono calcolati nel browser.
 
@@ -66,7 +66,7 @@ Catture della build di produzione in WebKit a 1440 × 900.
 
 ![Visuale dalle spalle di Actarus, con entrambe le leve](docs/screenshot/cockpit.png)
 
-[Actarus in sterzata](docs/screenshot/sterzata.png)
+[Actarus in sterzata](docs/screenshot/sterzata.png) · [Render di Actarus a tre quarti](docs/screenshot/actarus-studio.png)
 
 ![Aggancio e impatto sul minidisco di Vega](docs/screenshot/combattimento.png)
 
