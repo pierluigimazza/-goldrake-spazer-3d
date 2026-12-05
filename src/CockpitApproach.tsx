@@ -1,10 +1,11 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import type { RefObject } from 'react'
-import { CubicBezierCurve3, MathUtils, Matrix4, Vector3 } from 'three'
+import { CubicBezierCurve3, MathUtils, Matrix4, PerspectiveCamera, Vector3 } from 'three'
 import type { Group } from 'three'
 
 export type CockpitPhase = 'exterior' | 'entering' | 'flight'
+export const exteriorFieldOfView = 56
 
 interface CockpitApproachProps {
   phase: CockpitPhase
@@ -17,11 +18,10 @@ interface CockpitApproachProps {
 
 const approachSeconds = 1.84
 const swapPoint = 0.70
+const flightFieldOfView = 72
 const up = new Vector3(0, 1, 0)
-const flightEye = new Vector3(0.21, -0.15, 0.02)
-const flightAim = new Vector3(0.21, -0.15, -4.4)
-const interiorEye = new Vector3(0.28, -0.12, 0.34)
-const interiorAim = new Vector3(0.21, -0.135, -4.4)
+const flightEye = new Vector3(0.28, -0.30, -1.12)
+const interiorEye = new Vector3(0.28, -0.23, -0.67)
 const exteriorEyePath = new CubicBezierCurve3(
   new Vector3(1.64, -0.20, -4.53),
   new Vector3(1.63, -0.17, -3.76),
@@ -61,7 +61,7 @@ export function CockpitApproach({
     basis: new Matrix4(),
   }), [])
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
     const group = assembly.current
     const exterior = exteriorOnly.current
     const interior = interiorOnly.current
@@ -86,6 +86,13 @@ export function CockpitApproach({
       progress = swapPoint
     }
     const inside = progress >= swapPoint
+    const dolly = MathUtils.smoothstep(progress, swapPoint, 1)
+    const fieldOfView = MathUtils.lerp(exteriorFieldOfView, flightFieldOfView, dolly)
+
+    if (camera instanceof PerspectiveCamera && camera.fov !== fieldOfView) {
+      camera.fov = fieldOfView
+      camera.updateProjectionMatrix()
+    }
 
     exterior.visible = !inside
     interior.visible = inside
@@ -102,9 +109,8 @@ export function CockpitApproach({
     }
 
     if (inside) {
-      const dolly = MathUtils.smoothstep(progress, swapPoint, 1)
       eye.lerpVectors(interiorEye, flightEye, dolly)
-      aim.lerpVectors(interiorAim, flightAim, dolly)
+      aim.set(eye.x, eye.y, -4.4)
     } else {
       const orbit = MathUtils.smoothstep(progress, 0, swapPoint)
       exteriorEyePath.getPoint(orbit, eye)
@@ -115,7 +121,7 @@ export function CockpitApproach({
     const cover = MathUtils.smoothstep(progress, 0.55, 0.67)
     const uncover = MathUtils.smoothstep(progress, 0.73, 0.94)
     setShade(shade.current, cover * (1 - uncover))
-  })
+  }, -90)
 
   return null
 }

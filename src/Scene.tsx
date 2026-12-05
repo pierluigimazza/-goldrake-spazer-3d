@@ -13,7 +13,6 @@ import { configureWindscreen } from './windscreen'
 
 const cockpitPaths = ['models/cockpit.glb?v=6', 'models/pilot-pod.glb?v=2']
   .map(path => import.meta.env.BASE_URL + path)
-export const cockpitFieldOfView = 56
 
 interface EntryProps {
   phase: CockpitPhase

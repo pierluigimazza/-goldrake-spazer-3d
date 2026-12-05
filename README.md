@@ -39,7 +39,7 @@ L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degl
 
 Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. Il modulo di pilotaggio riprende la scocca azzurra a C delle foto, con due leve ad anello dorate, pannelli laterali ventilati e una console centrale gialla. La cabina ha un parabrezza panoramico tridimensionale con traversa diritta e raccordi diagonali, riflessi azzurri più visibili ai bordi e banchi di comandi rossi.
 
-La visuale ravvicinata passa dietro la spalla destra di Actarus. La postura seduta lascia scendere i gomiti verso le leve e mostra la schiena affusolata, con due pannelli in composito ai lati della tuta rossa. Il casco ha una calotta grigia satinata, una cresta rossa arcuata e una visiera verde incassata nella maschera gialla a V. Le mappe PBR integrate nel GLB descrivono la trama della tuta, la grana della pelle e le finiture del casco. Il busto e il casco seguono le manovre e il rinculo, mentre la cinematica inversa tiene entrambe le mani in presa sulle leve.
+La visuale di volo è appena dietro il casco di Actarus, a destra della nuca. La camera guarda orizzontalmente attraverso il parabrezza e il campo visivo si allarga durante l’avvicinamento per includere i comandi sotto il mirino. Il casco ha una calotta grigia satinata, una cresta rossa arcuata e una visiera verde incassata nella maschera gialla a V. Le mappe PBR integrate nel GLB descrivono la trama della tuta, la grana della pelle e le finiture del casco. Il busto e il casco seguono le manovre e il rinculo, mentre la cinematica inversa tiene entrambe le mani in presa sulle leve.
 
 Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni, le ombre, il bloom e le particelle sono calcolati nel browser.
 
@@ -67,7 +67,7 @@ Catture della build di produzione in WebKit a 1440 × 900.
 
 ![Modulo di pilotaggio prima dell’ingresso in cabina](docs/screenshot/modulo-pilotaggio.png)
 
-![Visuale dalle spalle di Actarus, con entrambe le leve](docs/screenshot/cockpit.png)
+![Visuale di volo appena dietro il casco di Actarus](docs/screenshot/cockpit.png)
 
 [Actarus in sterzata](docs/screenshot/sterzata.png) · [Confronto delle proporzioni](docs/screenshot/confronto-actarus.png)
 

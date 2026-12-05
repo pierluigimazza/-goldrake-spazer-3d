@@ -8,9 +8,9 @@ import {
 } from 'react'
 import { initialTelemetry, type FlightTelemetry } from './Combat'
 import { CockpitAudio } from './audio'
-import type { CockpitPhase } from './CockpitApproach'
+import { exteriorFieldOfView, type CockpitPhase } from './CockpitApproach'
 import { useFlightControls } from './flight'
-import { cockpitFieldOfView, Scene } from './Scene'
+import { Scene } from './Scene'
 
 const digits = (value: number, width = 2) => String(Math.round(value)).padStart(width, '0')
 const compassMarks = [-45, -30, -15, 0, 15, 30, 45]
@@ -43,7 +43,7 @@ const GameView = memo(function GameView({ touch, ...scene }: ComponentProps<type
     <div className="visual">
       <RenderBoundary>
         <Canvas
-          camera={{ fov: cockpitFieldOfView, near: 0.055, far: 2700, position: [0, 0, 0] }}
+          camera={{ fov: exteriorFieldOfView, near: 0.055, far: 2700, position: [0, 0, 0] }}
           dpr={touch ? 1 : [1, 1.5]}
           gl={{ antialias: !touch, alpha: false, powerPreference: 'high-performance' }}
           shadows="percentage"
@@ -231,7 +231,7 @@ export default function App() {
         ref={frame}
         tabIndex={0}
         className="viewport"
-        aria-label={phase === 'flight' ? 'Visuale della cabina dalle spalle di Actarus' : 'Modulo di pilotaggio di Actarus'}
+        aria-label={phase === 'flight' ? 'Visuale di volo appena dietro il casco di Actarus' : 'Modulo di pilotaggio di Actarus'}
         data-testid="flight-viewport"
         data-ready={ready}
         data-active={active}
