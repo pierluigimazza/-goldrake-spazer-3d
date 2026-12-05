@@ -39,6 +39,8 @@ L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degl
 
 Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. Il cockpit ha una finestratura panoramica, montanti rossi, strumenti emissivi, texture di metallo spazzolato e componenti meccanici stratificati. Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni PBR, le ombre, il bloom e le particelle sono calcolati nel browser.
 
+Il minidisco di Vega è modellato dalle tre viste di riferimento. Lo scafo lenticolare verde e viola integra prese d’aria incassate, una deriva dorsale e ali gialle a freccia. La nave vira durante l’avvicinamento. Il mirino e gli impulsi intersecano la geometria del modello, incluse le pinne.
+
 I sorgenti Blender modificabili sono in `assets/blender/`. I modelli GLB caricati dal gioco sono in `public/models/`. Per rigenerarli da Blender 4.3 o successivo:
 
 ```sh
@@ -60,3 +62,9 @@ Catture della build di produzione in WebKit a 1440 × 900.
 ![Cockpit e spazio in volo](docs/screenshot/cockpit.png)
 
 ![Aggancio e impatto sul minidisco di Vega](docs/screenshot/combattimento.png)
+
+## Viste del minidisco
+
+Render Blender del GLB di gioco. [Vista dall’alto](docs/screenshot/minidisco-alto.png) · [Profilo](docs/screenshot/minidisco-profilo.png)
+
+![Minidisco di Vega a tre quarti](docs/screenshot/minidisco-tre-quarti.png)

@@ -3,16 +3,16 @@ import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   AdditiveBlending, Color, DynamicDrawUsage, Group, InstancedMesh, MathUtils,
-  Mesh, Object3D, PointLight, Quaternion, Vector3,
+  Mesh, Object3D, PointLight, Quaternion, Raycaster, Vector3, type Intersection,
 } from 'three'
 import type { FlightInputRef } from './flight'
 
-const vegaUrl = `${import.meta.env.BASE_URL}models/vega.glb`
+const vegaUrl = `${import.meta.env.BASE_URL}models/vega.glb?v=2`
 const pulseCapacity = 12
 const sparkCapacity = 144
 const cooldownSeconds = 0.24
 const hullCapacity = 3
-const targetRadius = new Vector3(2.27, 0.84, 2.27)
+const engagementDistance = 25
 const up = new Vector3(0, 1, 0)
 const pulseColor = new Color(0.28, 1.65, 3.1)
 const haloColor = new Color(0.08, 0.55, 1.7)
@@ -35,7 +35,7 @@ export interface FlightTelemetry {
 }
 
 export const initialTelemetry: FlightTelemetry = {
-  range: 28,
+  range: engagementDistance,
   locked: false,
   shots: 0,
   hits: 0,
@@ -104,10 +104,8 @@ function createSimulation() {
     end: new Vector3(),
     previous: new Vector3(),
     projected: new Vector3(),
-    localOrigin: new Vector3(),
-    localRay: new Vector3(),
-    inverseTargetRotation: new Quaternion(),
-    hullRadius: new Vector3(),
+    targetRay: new Raycaster(),
+    targetIntersections: [] as Intersection[],
     fadedColor: new Color(),
   }
 }
@@ -117,23 +115,22 @@ type Simulation = ReturnType<typeof createSimulation>
 function traceTarget(
   start: Vector3,
   end: Vector3,
-  center: Vector3,
+  target: Object3D,
   sim: Simulation,
 ) {
-  // Put the segment in the model's normalized hull volume for swept collision.
-  const origin = sim.localOrigin.copy(start).sub(center)
-    .applyQuaternion(sim.inverseTargetRotation).divide(sim.hullRadius)
-  const ray = sim.localRay.copy(end).sub(start)
-    .applyQuaternion(sim.inverseTargetRotation).divide(sim.hullRadius)
-  const a = ray.lengthSq()
-  const b = origin.dot(ray)
-  const c = origin.lengthSq() - 1
-  if (c <= 0) return 0
-  if (a < 0.00001 || b > 0) return -1
-  const discriminant = b * b - a * c
-  if (discriminant < 0) return -1
-  const t = (-b - Math.sqrt(discriminant)) / a
-  return t >= 0 && t <= 1 ? t : -1
+  const { targetRay, targetIntersections } = sim
+  const direction = targetRay.ray.direction.subVectors(end, start)
+  const length = direction.length()
+  if (length < 0.00001) return -1
+  targetRay.ray.origin.copy(start)
+  direction.multiplyScalar(1 / length)
+  targetRay.far = length
+
+  // Test the swept pulse against the disc and fins as seen from the cockpit.
+  targetRay.intersectObject(target, true, targetIntersections)
+  const firstHit = targetIntersections[0]
+  targetIntersections.length = 0
+  return firstHit ? firstHit.distance / length : -1
 }
 
 function emitSparks(sim: Simulation, position: Vector3, large: boolean) {
@@ -224,6 +221,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
       if (node instanceof Mesh) {
         node.castShadow = true
         node.receiveShadow = true
+        node.geometry.computeBoundingBox()
       }
     })
     for (const mesh of [pulseCores.current, pulseHalos.current, sparks.current]) {
@@ -265,12 +263,16 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
     drone.position.set(
       0.45 + Math.sin(time * 0.44) * 2.05,
       0.46 + Math.sin(time * 0.6) * 0.42,
-      -28 + Math.sin(time * 0.32) * 1.8,
+      -engagementDistance + Math.sin(time * 0.32) * 1.8,
     )
-    drone.rotation.set(0.24 + Math.sin(time * 0.65) * 0.11, time * 0.24, Math.sin(time * 0.75) * 0.1)
+    drone.rotation.set(
+      0.57 + Math.sin(time * 0.65) * 0.12,
+      -0.52 + Math.sin(time * 0.46) * 0.82,
+      -0.08 + Math.sin(time * 0.75) * 0.14,
+      'YXZ',
+    )
     drone.scale.setScalar(MathUtils.damp(drone.scale.x, 1, 3.4, dt))
-    sim.inverseTargetRotation.copy(drone.quaternion).invert()
-    sim.hullRadius.copy(targetRadius).multiplyScalar(drone.scale.x)
+    drone.updateMatrixWorld(true)
 
     camera.getWorldDirection(sim.cameraDirection)
     camera.getWorldPosition(sim.cameraPosition)
@@ -283,7 +285,8 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
       if (pulse) {
         const muzzleX = sim.shots % 2 === 0 ? -0.74 : 0.74
         sim.muzzle.set(muzzleX, -0.46, -2.35).applyQuaternion(sim.cameraRotation).add(sim.cameraPosition)
-        sim.aim.copy(sim.cameraPosition).addScaledVector(sim.cameraDirection, 28)
+        const depth = sim.aim.copy(drone.position).sub(sim.cameraPosition).dot(sim.cameraDirection)
+        sim.aim.copy(sim.cameraPosition).addScaledVector(sim.cameraDirection, depth)
         pulse.position.copy(sim.muzzle)
         pulse.direction.copy(sim.aim).sub(pulse.position).normalize()
         pulse.orientation.setFromUnitVectors(up, pulse.direction)
@@ -309,7 +312,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
       pulse.distance += step
 
       const collision = sim.hull > 0
-        ? traceTarget(sim.previous, pulse.position, drone.position, sim) : -1
+        ? traceTarget(sim.previous, pulse.position, drone, sim) : -1
       if (collision < 0) continue
 
       pulse.life = 0
@@ -337,7 +340,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
 
     const contact = sim.hull > 0
     sim.end.copy(sim.cameraPosition).addScaledVector(sim.cameraDirection, 130)
-    const locked = contact && traceTarget(sim.cameraPosition, sim.end, drone.position, sim) >= 0
+    const locked = contact && traceTarget(sim.cameraPosition, sim.end, drone, sim) >= 0
     sim.telemetryClock += dt
     if (sim.telemetryClock > 0.1 || telemetryDirty || locked !== sim.lastLocked) {
       sim.telemetryClock = 0
@@ -365,7 +368,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
 
   return (
     <>
-      <group ref={target} position={[0.45, 0.46, -28]}>
+      <group ref={target} position={[0.45, 0.46, -engagementDistance]}>
         <primitive object={scene} />
       </group>
       <instancedMesh ref={pulseCores} args={[undefined, undefined, pulseCapacity]} frustumCulled={false}>
