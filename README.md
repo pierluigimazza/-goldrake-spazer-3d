@@ -1,6 +1,6 @@
 # SPACER — Intercettazione Vega
 
-Fase 1 di un simulatore spaziale 3D in prima persona. Dall’abitacolo dello Spacer di Actarus, intercetta un minidisco di Vega in una fascia di asteroidi. Tre impatti neutralizzano il bersaglio, che rientra dopo pochi secondi per proseguire l’addestramento.
+Fase 1 di un simulatore spaziale 3D. Dalle spalle di Actarus nella cabina dello Spacer, intercetta un minidisco di Vega in una fascia di asteroidi. Tre impatti neutralizzano il bersaglio, che rientra dopo pochi secondi per proseguire l’addestramento.
 
 ## Avvio
 
@@ -37,7 +37,7 @@ L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degl
 
 ## Scena e asset 3D
 
-Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. Il cockpit ha una finestratura panoramica, montanti rossi, strumenti emissivi, texture di metallo spazzolato e componenti meccanici stratificati. Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni PBR, le ombre, il bloom e le particelle sono calcolati nel browser.
+Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. La cabina ha un guscio blu e lilla, un parabrezza panoramico, banchi di comandi rossi e un radar verde sul cuneo dorato. La visuale arretrata inquadra Actarus al posto di pilotaggio. Le braccia seguono la corsa delle due leve ad anello durante la mira e la manovra. Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni PBR, le ombre, il bloom e le particelle sono calcolati nel browser.
 
 Il minidisco di Vega è modellato dalle tre viste di riferimento. Lo scafo lenticolare verde e viola integra prese d’aria incassate, una deriva dorsale e ali gialle a freccia. La nave vira durante l’avvicinamento. Il mirino e gli impulsi intersecano la geometria del modello, incluse le pinne.
 
@@ -45,6 +45,7 @@ I sorgenti Blender modificabili sono in `assets/blender/`. I modelli GLB caricat
 
 ```sh
 blender --background --python scripts/blender/build_cockpit.py
+blender --background --python scripts/blender/build_actarus.py
 blender --background --python scripts/blender/build_vega.py
 blender --background --python scripts/blender/build_asteroids.py
 ```
@@ -59,7 +60,9 @@ python scripts/art/build_space_textures.py
 
 Catture della build di produzione in WebKit a 1440 × 900.
 
-![Cockpit e spazio in volo](docs/screenshot/cockpit.png)
+![Visuale dalle spalle di Actarus, con entrambe le leve](docs/screenshot/cockpit.png)
+
+[Actarus in sterzata](docs/screenshot/sterzata.png)
 
 ![Aggancio e impatto sul minidisco di Vega](docs/screenshot/combattimento.png)
 

@@ -4,11 +4,12 @@ import { Bloom, EffectComposer, FXAA, Vignette } from '@react-three/postprocessi
 import { useEffect, useMemo, type ComponentProps } from 'react'
 import { Mesh, PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { Actarus } from './Actarus'
 import { Combat } from './Combat'
-import { FlightCamera } from './flight'
+import { FlightCamera, type FlightInputRef } from './flight'
 import { Space, SUN_DIRECTION } from './Space'
 
-const cockpitPath = import.meta.env.BASE_URL + 'models/cockpit.glb'
+const cockpitPath = import.meta.env.BASE_URL + 'models/cockpit.glb?v=2'
 
 function Reflections() {
   const { gl, scene } = useThree()
@@ -31,7 +32,7 @@ function Reflections() {
   return null
 }
 
-function Cockpit() {
+function Cockpit({ input }: { input: FlightInputRef }) {
   const { scene: source } = useGLTF(cockpitPath)
   const { camera, scene } = useThree()
   const model = useMemo(() => {
@@ -55,9 +56,10 @@ function Cockpit() {
   return createPortal(
     <>
       <primitive object={model} />
-      <directionalLight position={[2.8, 3.8, 0.8]} intensity={1.3} color="#c7d7ff" />
-      <pointLight position={[-2.1, -0.5, -1.65]} color="#62baff" intensity={3.2} distance={5} decay={2} />
-      <pointLight position={[1.3, 0.65, -2.35]} color="#ff9e7d" intensity={4.0} distance={5} decay={2} />
+      <Actarus input={input} />
+      <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.4} color="#dbe4ff" />
+      <pointLight position={[-0.76, 0.18, -0.83]} color="#68bdff" intensity={2.25} distance={5} decay={2} />
+      <pointLight position={[1.10, 0.30, -2.68]} color="#ffcb9c" intensity={2.7} distance={5} decay={2} />
     </>,
     camera,
   )
@@ -96,7 +98,7 @@ export function Scene({ onReady, ...combat }: SceneProps) {
       />
       <Space />
       <Combat {...combat} />
-      <Cockpit />
+      <Cockpit input={combat.input} />
       {hdr && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
           <Bloom mipmapBlur levels={5} intensity={0.57} luminanceThreshold={0.92} luminanceSmoothing={0.45} />

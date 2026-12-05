@@ -23,7 +23,8 @@ AMBER = (253, 176, 88)
 
 # Block glyphs remain distinct when a display occupies a small part of the frame.
 GLYPHS = {
-    "A": (14, 17, 17, 31, 17, 17, 17), "B": (30, 17, 17, 30, 17, 17, 30),
+    "A": (14, 17, 17, 31, 17, 17, 17), "À": (8, 4, 14, 17, 31, 17, 17),
+    "B": (30, 17, 17, 30, 17, 17, 30),
     "C": (14, 17, 16, 16, 16, 17, 14), "D": (30, 17, 17, 17, 17, 17, 30),
     "E": (31, 16, 16, 30, 16, 16, 31), "F": (31, 16, 16, 30, 16, 16, 16),
     "G": (14, 17, 16, 23, 17, 17, 15), "H": (17, 17, 17, 31, 17, 17, 17),
@@ -293,7 +294,135 @@ def attitude():
     return display
 
 
-DISPLAY_ART = {"radar": radar, "systems": systems, "attitude": attitude}
+def scope():
+    display = Display(992, 640)
+    y, x = np.ogrid[:display.height, :display.width]
+    center_x, center_y = 496, 332
+    dx, dy = x - center_x, y - center_y
+    distance = np.hypot(dx, dy)
+    screen_glow = np.exp(-((dx / 392) ** 2 + (dy / 280) ** 2) * 2)
+    display.pixels[:] = np.array([3, 10, 7]) + screen_glow[..., None] * np.array([5, 15, 8])
+
+    grid = (17, 47, 28)
+    range_line = (31, 98, 53)
+    dim = (64, 158, 85)
+    green = (91, 226, 122)
+    contact = (152, 255, 164)
+    radius = 218
+    angle = np.degrees(np.arctan2(dy, dx))
+    sweep = (angle + 58) % 360
+    phosphor = np.clip(1 - sweep / 88, 0, 1) ** 2 * (distance < radius)
+    display.pixels[:] += phosphor[..., None] * np.array([6, 33, 13])
+    for column in range(72, 936, 48):
+        display.line((column, 103), (column, 563), grid)
+    for row in range(117, 570, 32):
+        display.line((60, row), (932, row), grid)
+    center = (center_x, center_y)
+    for ring in (55, 109, 164, radius):
+        display.circle(center, ring, range_line, 2.4)
+    for index in range(60):
+        radians = math.tau * index / 60
+        tick = 12 if index % 5 == 0 else 6
+        direction_x, direction_y = math.cos(radians), math.sin(radians)
+        display.line(
+            (center_x + (radius + 4) * direction_x, center_y + (radius + 4) * direction_y),
+            (center_x + (radius + 4 + tick) * direction_x, center_y + (radius + 4 + tick) * direction_y),
+            dim if index % 5 == 0 else range_line,
+        )
+    display.line((center_x - radius, center_y), (center_x + radius, center_y), range_line)
+    display.line((center_x, center_y - radius), (center_x, center_y + radius), range_line)
+    for offset in (-164, -109, -55, 55, 109, 164):
+        display.line((center_x + offset, center_y - 6), (center_x + offset, center_y + 6), dim)
+        display.line((center_x - 6, center_y + offset), (center_x + 6, center_y + offset), dim)
+    display.line(center, (center_x + 115.52, center_y - 184.88), dim, 2.8)
+    display.circle(center, 9, green, 2.2)
+    display.fill(center_x - 2, center_y - 2, 5, 5, contact)
+    for contact_x, contact_y, label in ((577, 226, "01"), (626, 318, "02"), (459, 414, "03")):
+        display.pixels[:] += np.exp(-((x - contact_x) ** 2 + (y - contact_y) ** 2) / 82)[..., None] * np.array(
+            [6, 26, 13]
+        )
+        display.path(
+            [(contact_x - 8, contact_y), (contact_x, contact_y - 8), (contact_x + 8, contact_y),
+             (contact_x, contact_y + 8), (contact_x - 8, contact_y)],
+            contact,
+            2.6,
+        )
+        display.fill(contact_x - 1, contact_y - 1, 3, 3, green)
+        display.text(contact_x + 14, contact_y - 8, label, green, 2)
+
+    display.line((69, 92), (923, 92), range_line)
+    display.line((69, 570), (923, 570), range_line)
+    display.text(72, 56, "SENSORE DI PROSSIMITÀ", green, 3)
+    display.text(733, 56, "RAGGIO 24 KM", dim, 3)
+    display.text(76, 586, "SCANSIONE ATTIVA", dim, 2)
+    display.text(782, 586, "3 CONTATTI", green, 2)
+    display.text(82, 316, "270", dim, 3)
+    display.text(856, 316, "090", dim, 3)
+    return display
+
+
+def energy():
+    display = Display(1024, 512)
+    heading = (111, 150, 237)
+    scale = (61, 91, 168)
+    indigo = (81, 118, 218)
+    dark_indigo = (23, 45, 99)
+    light = (156, 184, 255)
+    gold = (243, 181, 75)
+    y, x = np.ogrid[:display.height, :display.width]
+    glow = np.exp(-(((x - 542) / 450) ** 2 + ((y - 270) / 215) ** 2) * 2)
+    display.pixels[:] = np.array([6, 11, 24]) + glow[..., None] * np.array([7, 12, 31])
+    display.path(
+        [(45, 76), (45, 54), (61, 38), (963, 38), (979, 54), (979, 458), (963, 474), (61, 474),
+         (45, 458), (45, 76)], dark_indigo, 2.5
+    )
+    display.text(67, 55, "DISTRIBUZIONE ENERGIA", light, 4)
+    display.text(826, 58, "AUX / 02", heading, 3)
+    display.line((64, 96), (960, 96), scale)
+    display.line((532, 120), (532, 411), dark_indigo)
+    for row, name, value, level, accent in (
+        (124, "PROPULSIONE", "92%", 14, indigo),
+        (220, "SCUDO", "81%", 13, indigo),
+        (316, "CARICA", "64%", 10, gold),
+    ):
+        display.text(70, row, name, heading, 3)
+        display.text(371, row - 4, value, light if accent == indigo else gold, 4)
+        for index in range(16):
+            display.fill(70 + index * 26, row + 39, 20, 17, accent if index < level else dark_indigo)
+        display.line((70, row + 68), (484, row + 68), dark_indigo)
+
+    display.text(565, 125, "ASSORBIMENTO", heading, 3)
+    display.text(821, 125, "18.4 MW", gold, 3)
+    for column in range(567, 949, 32):
+        display.line((column, 175), (column, 365), dark_indigo)
+    for row in range(175, 371, 38):
+        display.line((567, row), (951, row), dark_indigo)
+    sampled = (11, 16, 15, 28, 12, 21, 21, 17, 33, 27, 35, 29, 21, 55, 88, 28, 38,
+               44, 71, 48, 37, 46, 22, 38, 63, 54, 46, 63, 58, 49, 50, 42, 43)
+    wave = [(567 + index * 12, 360 - 1.8 * value) for index, value in enumerate(sampled)]
+    wave_level = np.interp(x, [point[0] for point in wave], [point[1] for point in wave])
+    wave_fill = (y >= wave_level) & (y <= 363) & (x >= 567) & (x <= 951)
+    display.pixels[:] += wave_fill[..., None] * np.array([6, 12, 27])
+    display.path(wave, indigo, 3)
+    peak_x, peak_y = wave[sampled.index(max(sampled))]
+    display.circle((peak_x, peak_y), 6, gold, 2.8)
+    display.path([(peak_x + 5, peak_y - 5), (peak_x + 28, peak_y - 25), (peak_x + 68, peak_y - 25)], gold)
+    display.text(567, 387, "-12 S", heading, 2)
+    display.text(917, 387, "0 S", heading, 2)
+    display.line((64, 426), (960, 426), scale)
+    display.fill(68, 443, 8, 8, gold)
+    display.text(88, 439, "CIRCUITO SECONDARIO", heading, 2)
+    display.text(818, 439, "STABILE", light, 3)
+    return display
+
+
+DISPLAY_ART = {
+    "radar": radar,
+    "systems": systems,
+    "attitude": attitude,
+    "scope": scope,
+    "energy": energy,
+}
 
 
 def instrument_texture(kind):
@@ -316,7 +445,7 @@ def instrument_texture(kind):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path, help="directory for the three PNG previews")
+    parser.add_argument("output", type=Path, help="directory for the PNG previews")
     arguments = parser.parse_args()
     arguments.output.mkdir(parents=True, exist_ok=True)
     for kind, draw in DISPLAY_ART.items():

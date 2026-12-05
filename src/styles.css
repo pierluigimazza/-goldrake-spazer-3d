@@ -6,7 +6,7 @@
   color-scheme: dark;
   --mono: "IBM Plex Mono", monospace;
   --condensed: "Barlow Condensed", sans-serif;
-  --accent: #ff7654;
+  --accent: #83cdeb;
   --cyan: #a7e6f4;
   --muted: #8d98aa;
   --line: #222738;
@@ -75,7 +75,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 }
 .spacer-mark::after {
   inset: 5px 3px;
-  background: #16121b;
+  background: #111624;
   clip-path: polygon(50% 0, 100% 34%, 100% 64%, 50% 100%, 0 64%, 0 34%);
 }
 .spacer-mark i {
@@ -189,7 +189,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .target-integrity i[data-filled="true"] { background: #ffa58d; }
 .compass {
   position: absolute;
-  top: max(66px, 9.5%);
+  top: 20.5%;
   left: 50%;
   translate: -50% 0;
   width: min(29vw, 348px);
@@ -290,7 +290,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 }
 .shot-feedback--hit { color: #ffae95; border-color: #ff9b7c8f; }
 
-.frame-angle { position: absolute; width: 15px; height: 15px; border: 1px solid #fa8c738a; pointer-events: none; }
+.frame-angle { position: absolute; width: 15px; height: 15px; border: 1px solid #83cdeb8a; pointer-events: none; }
 .frame-angle--tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
 .frame-angle--tr { top: 8px; right: 8px; border-left: 0; border-bottom: 0; }
 .frame-angle--bl { bottom: 8px; left: 8px; border-right: 0; border-top: 0; }
@@ -341,16 +341,16 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   min-width: 158px;
   min-height: 37px;
   padding: 0 12px;
-  border: 1px solid #ff9c79;
+  border: 1px solid #ffda92;
   border-radius: 3px;
-  color: #25100f;
-  background: #ff8361;
+  color: #271a12;
+  background: #ffcd7a;
   text-transform: uppercase;
   font: 700 15px/1 var(--condensed);
   letter-spacing: .085em;
   cursor: pointer;
 }
-.action:not(:disabled):hover { background: #ffa184; }
+.action:not(:disabled):hover { background: #ffdb9c; }
 .action:disabled { opacity: .46; cursor: wait; }
 .action__arrow { margin-left: auto; }
 .action--active {
@@ -425,7 +425,6 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .flight-hud__right { right: 15px; }
   .hud-text { font-size: 16px; }
   .hud-title, .hud-sub { font-size: 8px; }
-  .compass { top: max(54px, 10%); }
 }
 
 @media (max-height: 540px) and (orientation: landscape) {
@@ -436,7 +435,6 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .identity { gap: 4px; }
   .icon-btn { width: 36px; height: 36px; }
   .flight-hud__left, .flight-hud__right { top: 13px; }
-  .compass { top: max(40px, 13%); }
   .action { min-height: 33px; }
   .touch-fire { width: 62px; height: 62px; bottom: 13px; }
 }

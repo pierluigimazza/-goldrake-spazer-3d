@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { MouseEvent, PointerEvent, RefObject } from 'react'
 import { MathUtils } from 'three'
 
-const yawLimit = 0.39
-const pitchLimit = 0.265
+export const yawLimit = 0.39
+export const pitchLimit = 0.265
 const flightKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
@@ -175,7 +175,7 @@ export function useFlightControls(active: boolean) {
   }
 }
 
-function axis(keys: Set<string>, positive: string, negative: string) {
+export function axis(keys: Set<string>, positive: string, negative: string) {
   return Number(keys.has(positive)) - Number(keys.has(negative))
 }
 

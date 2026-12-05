@@ -42,7 +42,7 @@ const GameView = memo(function GameView({ touch, ...scene }: ComponentProps<type
     <div className="visual">
       <RenderBoundary>
         <Canvas
-          camera={{ fov: 56, near: 0.055, far: 2700, position: [0, 0, 0] }}
+          camera={{ fov: 60, near: 0.055, far: 2700, position: [0, 0, 0] }}
           dpr={touch ? 1 : [1, 1.5]}
           gl={{ antialias: !touch, alpha: false, powerPreference: 'high-performance' }}
           shadows="percentage"
@@ -217,7 +217,7 @@ export default function App() {
         ref={frame}
         tabIndex={0}
         className="viewport"
-        aria-label="Visuale del cockpit"
+        aria-label="Visuale della cabina dalle spalle di Actarus"
         data-testid="flight-viewport"
         data-ready={ready}
         data-active={active}
