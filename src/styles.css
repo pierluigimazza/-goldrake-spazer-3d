@@ -148,6 +148,14 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .visual, .flight-hud { position: absolute; inset: 0; }
 .visual > div, .visual canvas { width: 100%; height: 100%; }
 .visual canvas { display: block; }
+.entry-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #0a1322;
+  opacity: 0;
+  pointer-events: none;
+}
 .viewport[data-active="true"] { cursor: crosshair; }
 .flight-hud { pointer-events: none; overflow: hidden; }
 .flight-hud__left, .flight-hud__right {

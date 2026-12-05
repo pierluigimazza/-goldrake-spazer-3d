@@ -245,7 +245,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
 
     const sim = simulated
     const controls = input.current
-    if (controls.started && !controls.active) return
+    if (!controls.active) return
     const dt = Math.min(delta, 0.05)
     sim.elapsed += dt
     sim.cooldown = Math.max(0, sim.cooldown - dt)
@@ -280,7 +280,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
 
     let telemetryDirty = false
     const fireHeld = controls.keys.has('Space') || controls.firePointers.size > 0
-    if (controls.active && sim.cooldown === 0 && (controls.fireQueued || fireHeld)) {
+    if (sim.cooldown === 0 && (controls.fireQueued || fireHeld)) {
       const pulse = sim.pulses.find((candidate) => candidate.life <= 0)
       if (pulse) {
         const muzzleX = sim.shots % 2 === 0 ? -0.74 : 0.74

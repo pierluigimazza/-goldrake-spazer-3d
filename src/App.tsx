@@ -1,6 +1,6 @@
 import { Canvas } from '@react-three/fiber'
 import {
-  AudioLines, ChevronRight, Crosshair, Maximize, Minimize, Radar, RotateCw, Volume2, VolumeX,
+  ChevronRight, Crosshair, Maximize, Minimize, Radar, RotateCw, Volume2, VolumeX,
 } from 'lucide-react'
 import {
   Component, memo, Suspense, useCallback, useEffect, useRef, useState,
@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { initialTelemetry, type FlightTelemetry } from './Combat'
 import { CockpitAudio } from './audio'
+import type { CockpitPhase } from './CockpitApproach'
 import { useFlightControls } from './flight'
 import { cockpitFieldOfView, Scene } from './Scene'
 
@@ -124,6 +125,7 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
 }
 
 export default function App() {
+  const [phase, setPhase] = useState<CockpitPhase>('exterior')
   const [active, setActive] = useState(false)
   const [ready, setReady] = useState(false)
   const [sound, setSound] = useState(false)
@@ -132,11 +134,18 @@ export default function App() {
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const frame = useRef<HTMLDivElement>(null)
   const start = useRef<HTMLButtonElement>(null)
+  const shade = useRef<HTMLDivElement>(null)
   const [audio] = useState(() => new CockpitAudio())
   const controls = useFlightControls(active)
   const onReady = useCallback(() => setReady(true), [])
   const onShot = useCallback(() => audio.pulse(), [audio])
   const onImpact = useCallback((destroyed: boolean) => audio.impact(destroyed), [audio])
+
+  const finishEntry = useCallback(() => {
+    setPhase('flight')
+    setActive(true)
+    frame.current?.focus({ preventScroll: true })
+  }, [])
 
   const endFlight = useCallback(() => {
     setActive(false)
@@ -157,9 +166,14 @@ export default function App() {
   }, [active, endFlight])
 
   const beginFlight = () => {
-    setActive(true)
-    frame.current?.focus({ preventScroll: true })
+    if (phase === 'exterior' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPhase('entering')
+      return
+    }
+    finishEntry()
   }
+
+  const startLabel = phase === 'exterior' ? 'Entra in cabina' : phase === 'entering' ? 'Ingresso in cabina' : 'Riprendi'
 
   const toggleSound = async () => {
     await audio.setEnabled(!sound)
@@ -217,10 +231,11 @@ export default function App() {
         ref={frame}
         tabIndex={0}
         className="viewport"
-        aria-label="Visuale della cabina dalle spalle di Actarus"
+        aria-label={phase === 'flight' ? 'Visuale della cabina dalle spalle di Actarus' : 'Modulo di pilotaggio di Actarus'}
         data-testid="flight-viewport"
         data-ready={ready}
         data-active={active}
+        data-phase={phase}
       >
         <GameView
           touch={touch}
@@ -229,10 +244,14 @@ export default function App() {
           onShot={onShot}
           onImpact={onImpact}
           onReady={onReady}
+          phase={phase}
+          shade={shade}
+          onEntered={finishEntry}
         />
 
         {!ready && <div className="loading" role="status"><i /> INIZIALIZZAZIONE COCKPIT</div>}
-        {ready && <FlightOverlay telemetry={telemetry} active={active} />}
+        {ready && phase === 'flight' && <FlightOverlay telemetry={telemetry} active={active} />}
+        <div className="entry-shade" ref={shade} aria-hidden="true" />
         {ready && active && (
           <button className="touch-fire" type="button" aria-label="Spara" {...controls.fireBindings}>
             <Crosshair size={24} /><span>SPARA</span>
@@ -263,10 +282,10 @@ export default function App() {
           ref={start}
           className={`action${active ? ' action--active' : ''}`}
           type="button"
-          disabled={!ready}
+          disabled={!ready || phase === 'entering'}
           onClick={active ? endFlight : beginFlight}
         >
-          {active ? <><span className="pause-icon" /> Pausa</> : <><AudioLines size={15} /> Attiva comandi <ChevronRight className="action__arrow" size={14} /></>}
+          {active ? <><span className="pause-icon" /> Pausa</> : <>{startLabel} {phase !== 'entering' && <ChevronRight className="action__arrow" size={14} />}</>}
         </button>
       </footer>
     </main>

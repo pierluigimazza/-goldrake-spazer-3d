@@ -135,9 +135,6 @@ def palette():
     pbr('Obsidian lens', '111621', 0.22, 0.12, 0.69)
     pbr('Ivory markings', 'ACC9D1', 0.14, 0.44, emission='6C9398', strength=0.25)
     pbr('Copper fastener', 'AA754D', 0.71, 0.38)
-    pbr('Gold ceramic alloy', 'CE963D', 0.56, 0.37, 0.23,
-        texture=metal_texture('Gold directional cut', 'D5A250', 0.13, 152))
-    pbr('Polished gold edge', 'EDC26D', 0.70, 0.30, 0.32)
     pbr('Ochre underside', '70502C', 0.43, 0.46)
     pbr('Cyan indicator', '117E88', 0.18, 0.32, emission='4CF5EB', strength=2.2)
     pbr('Cyan aperture', '084955', 0.26, 0.42, emission='11C9DB', strength=0.8)
@@ -602,8 +599,8 @@ def seat_module():
         strip(zone, rounded_path(flank), 0.073, 0.089, 'Azure forged alloy')
 
 
-def floor_and_mounts():
-    zone = '03 Floor and lever supports'
+def floor_deck():
+    zone = '03 Floor deck'
     floor = Face(zone, (0, 2.45, -1.73), (1, 0, 0), (0, 1, 0))
     floor.panel(0, 0, -0.041, 4.65, 3.17, 0.149, 0.448, 0.027, 'Deep indigo alloy')
     floor.panel(0, 0.23, 0.030, 3.56, 2.42, 0.109, 0.274, 0.021, 'Gunmetal')
@@ -613,21 +610,6 @@ def floor_and_mounts():
             floor.panel(side * runner, 0.15, 0.13, 0.053, 1.54, 0.026, 0.018, 0.007, 'Brushed alloy')
         tread = Face(zone, (side * 0.38, 2.97, -1.54), (1, 0, 0), (0, 0.908, 0.419))
         louver(tread, 0, 0, 7, 0.228, 0.034, 0.022)
-
-        pedestal = Face(zone, (side * 0.72, 2.14, -1.18), (1, 0, 0), (0, 1, 0))
-        pedestal.panel(side * 0.077, 0.010, -0.099, 0.473, 0.471, 0.211, 0.102, 0.038, 'Deep indigo alloy')
-        pedestal.panel(side * 0.066, 0.002, 0.010, 0.414, 0.404, 0.130, 0.083, 0.026, 'Lilac titanium')
-        pedestal.prism(0, 0, 0.084, round_profile(0.112, 16, pi / 16), 0.064, 0.012, 'Azure forged alloy')
-        pedestal.prism(0, 0, 0.1105, round_profile(0.073, 20), 0.025, 0.008, 'Gunmetal')
-        pedestal.prism(0, 0, 0.126, round_profile(0.047, 20), 0.008, 0.002, 'Recess')
-        for sx, sy in [(0.101, 0.111), (-0.102, -0.114), (0.118, -0.108), (-0.098, 0.101)]:
-            bolt(pedestal, sx, sy, 0.079, 0.013)
-        for i in range(2):
-            led_button(pedestal, side * 0.186, (i - 0.5) * 0.052, 0.076, 0.049, 0.028,
-                       'Amber indicator' if i == 0 else 'Cyan aperture')
-        link = [(side * 0.83, 2.14, -1.258), (side * 1.12, 2.16, -1.255), (side * 1.42, 2.19, -1.268)]
-        strip(zone, link, 0.083, 0.100, 'Deep indigo alloy')
-
 
 def consoles():
     zone = '04 Forward dashboard'
@@ -677,37 +659,8 @@ def consoles():
         bolt(gauge, sign * 0.421, -0.189, 0.119, 0.015)
         gauge.panel(sign * 0.373, -0.072, 0.120, 0.029, 0.023, 0.006, 0.005, 0.001, 'Amber indicator')
 
-    wedge()
     for side in (-1, 1):
         bank(side)
-
-
-def wedge():
-    zone = '05 Gold vented console'
-    face = Face(zone, (0, 3.00, -1.081), (1, 0, 0), (0, 0.803, 0.596))
-    body = [(-0.41, -0.544), (0.41, -0.544), (0.694, -0.279), (0.81, 0.158), (0.663, 0.415),
-            (0.395, 0.534), (-0.395, 0.534), (-0.663, 0.415), (-0.81, 0.158), (-0.694, -0.279)]
-    face.prism(0, 0, -0.112, body, 0.350, 0.044, 'Ochre underside')
-    face.prism(0, 0.006, 0.093, inset_polygon(body, 0.020), 0.190, 0.034, 'Gold ceramic alloy')
-    face.prism(0, 0.013, 0.177, inset_polygon(body, 0.039), 0.060, 0.020, 'Polished gold edge')
-    face.prism(0, 0.019, 0.210, inset_polygon(body, 0.071), 0.021, 0.009, 'Gold ceramic alloy')
-    window = trapezoid(0.568, 0.357, 0.583, 0.060)
-    face.prism(0, 0.075, 0.226, window, 0.022, 0.006, 'Ochre underside')
-    face.prism(0, 0.072, 0.240, inset_polygon(window, 0.027), 0.013, 0.005, 'Recess')
-    for i in range(7):
-        face.panel(0, -0.143 + i * 0.066, 0.237, 0.322 + i * 0.024, 0.034, 0.035, 0.019, 0.008, 'Gunmetal')
-    for side in (-1, 1):
-        vents = Face(zone, face.point(side * 0.468, 0.074, 0.214), face.horizontal, face.vertical)
-        vents.prism(0, 0.023, 0.007, trapezoid(0.312, 0.183, 0.434, 0.046), 0.018, 0.005, 'Ochre underside')
-        vents.prism(0, 0.024, 0.018, trapezoid(0.264, 0.137, 0.373, 0.037), 0.012, 0.005, 'Recess')
-        for i in range(6):
-            vents.panel(0.006 * side, -0.096 + i * 0.052, 0.034, 0.124 + i * 0.018, 0.024,
-                        0.024, 0.009, 0.005, 'Gold ceramic alloy')
-        bolt(face, side * 0.527, 0.376, 0.232, 0.021, hot=True)
-        bolt(face, side * 0.334, -0.371, 0.231, 0.018, hot=True)
-        face.panel(side * 0.296, 0.422, 0.232, 0.109, 0.022, 0.010, 0.010, 0.003, 'Ochre underside')
-        face.panel(side * 0.296, 0.421, 0.238, 0.082, 0.010, 0.007, 0.004, 0.002, 'Cyan aperture')
-    print_label(face, 0, 0.396, 0.222, 'SPZ-01', 0.027, 'Ochre underside')
 
 
 def bank(side):
@@ -815,7 +768,7 @@ def main():
     palette()
     canopy()
     seat_module()
-    floor_and_mounts()
+    floor_deck()
     consoles()
     authored = bpy.data.collections.new('Spacer · pilot compartment')
     bpy.context.scene.collection.children.link(authored)

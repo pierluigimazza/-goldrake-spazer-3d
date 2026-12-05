@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Apri [localhost:3000](http://localhost:3000/), attendi **Sistemi online** e seleziona **Attiva comandi**.
+Apri [localhost:3000](http://localhost:3000/) e attendi **Sistemi online**. Il gioco presenta il modulo di pilotaggio dall’esterno. Seleziona **Entra in cabina** per avvicinarti alla postazione e prendere i comandi dietro il parabrezza. Se hai attivato la riduzione del movimento nel sistema, la visuale passa subito alla posizione di volo.
 
 Per eseguire in locale la build di produzione:
 
@@ -30,14 +30,14 @@ L’anteprima usa la porta 3000. Chiudi il server di sviluppo prima di avviarla.
 | Clic sinistro o Spazio | Spara, anche tenendo premuto |
 | W/S e A/D | Avanza, arretra e trasla lateralmente |
 | Frecce | Orienta la mira da tastiera |
-| Esc o **Pausa** | Sospendi l’addestramento |
+| Esc o **Pausa** | Sospendi l’addestramento, poi seleziona **Riprendi** per continuare |
 | iPad in orizzontale | Trascina nella finestratura per mirare e premi **Spara**. I due gesti funzionano anche insieme. |
 
 L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degli impatti.
 
 ## Scena e asset 3D
 
-Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. La cabina ha un guscio blu e lilla, un parabrezza panoramico con traversa diritta e raccordi diagonali, banchi di comandi rossi e un radar verde accanto al cuneo dorato.
+Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. Il modulo di pilotaggio riprende la scocca azzurra a C delle foto, con due leve ad anello dorate, pannelli laterali ventilati e una console centrale gialla. La cabina ha un parabrezza panoramico tridimensionale con traversa diritta e raccordi diagonali, riflessi azzurri più visibili ai bordi e banchi di comandi rossi.
 
 La visuale ravvicinata e orizzontale passa dietro la spalla destra di Actarus. Il casco ha una calotta in argento satinato, una cresta rossa arcuata, dischi azzurri alle tempie e una visiera fumé incassata nella maschera gialla. Le mappe PBR integrate nel GLB descrivono la trama della tuta, la grana della pelle e le finiture del casco. Il busto e il casco seguono le manovre e il rinculo, mentre la cinematica inversa tiene entrambe le mani in presa sulle leve.
 
@@ -49,6 +49,7 @@ I sorgenti Blender modificabili sono in `assets/blender/`. I modelli GLB caricat
 
 ```sh
 blender --background --python scripts/blender/build_cockpit.py
+blender --background --python scripts/blender/build_pilot_pod.py
 blender --background --python scripts/blender/build_actarus.py
 blender --background --python scripts/blender/build_vega.py
 blender --background --python scripts/blender/build_asteroids.py
@@ -63,6 +64,8 @@ python scripts/art/build_space_textures.py
 ## Screenshot
 
 Catture della build di produzione in WebKit a 1440 × 900.
+
+![Modulo di pilotaggio prima dell’ingresso in cabina](docs/screenshot/modulo-pilotaggio.png)
 
 ![Visuale dalle spalle di Actarus, con entrambe le leve](docs/screenshot/cockpit.png)
 

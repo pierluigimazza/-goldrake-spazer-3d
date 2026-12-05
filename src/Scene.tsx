@@ -1,19 +1,25 @@
 import { useGLTF } from '@react-three/drei'
 import { createPortal, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, FXAA, Vignette } from '@react-three/postprocessing'
-import { useEffect, useMemo, type ComponentProps } from 'react'
-import { Mesh, PMREMGenerator } from 'three'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
+import { Group, Mesh, PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Actarus } from './Actarus'
 import { Combat } from './Combat'
+import { CockpitApproach, type CockpitPhase } from './CockpitApproach'
 import { FlightCamera, type FlightInputRef } from './flight'
 import { Space, SUN_DIRECTION } from './Space'
+import { configureWindscreen } from './windscreen'
 
-const cockpitPath = import.meta.env.BASE_URL + 'models/cockpit.glb?v=4'
+const cockpitPaths = ['models/cockpit.glb?v=5', 'models/pilot-pod.glb']
+  .map(path => import.meta.env.BASE_URL + path)
 export const cockpitFieldOfView = 56
 
-// Move the cabin into camera space from the seat's right shoulder.
-const cockpitOffset = [-0.32, 0.23, 0.32] as const
+interface EntryProps {
+  phase: CockpitPhase
+  shade: RefObject<HTMLDivElement | null>
+  onEntered: () => void
+}
 
 function Reflections() {
   const { gl, scene } = useThree()
@@ -36,9 +42,12 @@ function Reflections() {
   return null
 }
 
-function Cockpit({ input }: { input: FlightInputRef }) {
-  const { scene: source } = useGLTF(cockpitPath)
+function Cockpit({ input, phase, shade, onEntered }: EntryProps & { input: FlightInputRef }) {
+  const [{ scene: source }, { scene: podSource }] = useGLTF(cockpitPaths)
   const { camera, scene } = useThree()
+  const assembly = useRef<Group>(null)
+  const exteriorOnly = useRef<Group>(null)
+  const interiorOnly = useRef<Group>(null)
   const model = useMemo(() => {
     const clone = source.clone(true)
     clone.traverse((object) => {
@@ -50,6 +59,25 @@ function Cockpit({ input }: { input: FlightInputRef }) {
     return clone
   }, [source])
 
+  const { base, back } = useMemo(() => {
+    const pod = podSource.clone(true)
+    const rear = pod.getObjectByName('PodBack')
+    if (!rear || !pod.getObjectByName('PodBase')) {
+      throw new Error('Parti del modulo di pilotaggio mancanti')
+    }
+
+    pod.traverse((object) => {
+      if (!(object instanceof Mesh)) return
+      object.castShadow = true
+      object.receiveShadow = true
+    })
+    const back = new Group()
+    back.attach(rear)
+    return { base: pod, back }
+  }, [podSource])
+
+  useLayoutEffect(() => configureWindscreen(model), [model])
+
   useEffect(() => {
     scene.add(camera)
     return () => {
@@ -58,20 +86,32 @@ function Cockpit({ input }: { input: FlightInputRef }) {
   }, [camera, scene])
 
   return createPortal(
-    <group position={cockpitOffset}>
-      <primitive object={model} />
-      <Actarus input={input} />
-      <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.4} color="#dbe4ff" />
-      <pointLight position={[-0.76, 0.18, -0.83]} color="#68bdff" intensity={2.25} distance={5} decay={2} />
-      <pointLight position={[1.10, 0.30, -2.68]} color="#ffcb9c" intensity={2.7} distance={5} decay={2} />
-    </group>,
+    <>
+      <group ref={assembly}>
+        <group ref={exteriorOnly}><primitive object={back} /></group>
+        <group ref={interiorOnly} visible={false}><primitive object={model} /></group>
+        <primitive object={base} />
+        <Actarus input={input} />
+        <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.4} color="#dbe4ff" />
+        <pointLight position={[-0.76, 0.18, -0.83]} color="#68bdff" intensity={2.25} distance={5} decay={2} />
+        <pointLight position={[1.10, 0.30, -2.68]} color="#ffcb9c" intensity={2.7} distance={5} decay={2} />
+      </group>
+      <CockpitApproach
+        phase={phase}
+        assembly={assembly}
+        exteriorOnly={exteriorOnly}
+        interiorOnly={interiorOnly}
+        shade={shade}
+        onEntered={onEntered}
+      />
+    </>,
     camera,
   )
 }
 
-type SceneProps = ComponentProps<typeof Combat> & { onReady: () => void }
+type SceneProps = ComponentProps<typeof Combat> & EntryProps & { onReady: () => void }
 
-export function Scene({ onReady, ...combat }: SceneProps) {
+export function Scene({ onReady, phase, shade, onEntered, ...combat }: SceneProps) {
   const { gl } = useThree()
   const hdr = gl.extensions.has('EXT_color_buffer_float')
 
@@ -82,7 +122,7 @@ export function Scene({ onReady, ...combat }: SceneProps) {
   return (
     <>
       <color attach="background" args={['#040713']} />
-      <FlightCamera input={combat.input} />
+      {phase === 'flight' && <FlightCamera input={combat.input} />}
       {hdr && <Reflections />}
       <hemisphereLight args={['#a7c1ed', '#331a34', 0.48]} />
       <directionalLight
@@ -101,8 +141,8 @@ export function Scene({ onReady, ...combat }: SceneProps) {
         shadow-bias={-0.00015}
       />
       <Space />
-      <Combat {...combat} />
-      <Cockpit input={combat.input} />
+      <group visible={phase === 'flight'}><Combat {...combat} /></group>
+      <Cockpit input={combat.input} phase={phase} shade={shade} onEntered={onEntered} />
       {hdr && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
           <Bloom mipmapBlur levels={5} intensity={0.57} luminanceThreshold={0.92} luminanceSmoothing={0.45} />
