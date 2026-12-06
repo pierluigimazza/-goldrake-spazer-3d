@@ -5,7 +5,7 @@ import { Euler, MathUtils, Mesh, Object3D, Quaternion, Vector3 } from 'three'
 import { axis, pitchLimit, yawLimit } from './flight'
 import type { FlightInputRef } from './flight'
 
-const pilotUrl = `${import.meta.env.BASE_URL}models/actarus.glb?v=7`
+const pilotUrl = `${import.meta.env.BASE_URL}models/actarus.glb?v=8`
 const leverLimit = MathUtils.degToRad(12)
 const jointTolerance = 0.00001
 type Side = 'L' | 'R'

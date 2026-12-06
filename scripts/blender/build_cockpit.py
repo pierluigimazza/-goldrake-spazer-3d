@@ -10,16 +10,14 @@ import argparse
 from collections import defaultdict
 from math import cos, pi, sin
 from pathlib import Path
-import struct
 import sys
-import tempfile
-import zlib
 
 import bpy
 from mathutils import Vector
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_cabin_surfaces import bake_surface, pack_texture
 from build_instrument_textures import instrument_texture
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,25 +49,11 @@ def metal_texture(name, color, variation, seed, *, non_color=False):
         grain[y, x:min(x + length, size)] += rng.uniform(0.35, 1.1)
     pixels = (np.clip(np.asarray(rgb(color)) + grain[..., None] * variation, 0, 1) * 255).astype('uint8')
 
-    def chunk(kind, data):
-        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
-
-    png = b'\x89PNG\r\n\x1a\n'
-    png += chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0))
-    png += chunk(b'IDAT', zlib.compress(b''.join(b'\x00' + row.tobytes() for row in pixels)))
-    png += chunk(b'IEND', b'')
-    with tempfile.TemporaryDirectory() as temporary:
-        path = Path(temporary) / f'{name}.png'
-        path.write_bytes(png)
-        texture = bpy.data.images.load(str(path))
-        if non_color:
-            texture.colorspace_settings.name = 'Non-Color'
-        texture.pack()
-        texture.filepath = f'//{name}.png'
-    return texture
+    return pack_texture(name, pixels, non_color=non_color)
 
 
-def pbr(name, color, metal, rough, coat=0, emission=None, strength=0, texture=None, alpha=1, roughness_map=None):
+def pbr(name, color, metal, rough, coat=0, emission=None, strength=0, texture=None, alpha=1, roughness_map=None,
+        *, normal_map=None, normal_strength=0.55, orm_map=None):
     material = bpy.data.materials.new(name)
     material.use_nodes = True
     material.use_backface_culling = alpha >= 1
@@ -77,6 +61,7 @@ def pbr(name, color, metal, rough, coat=0, emission=None, strength=0, texture=No
     material.diffuse_color = base
     nodes = material.node_tree.nodes
     shader = nodes.get('Principled BSDF')
+    links = material.node_tree.links
     shader.inputs['Base Color'].default_value = base
     shader.inputs['Metallic'].default_value = metal
     shader.inputs['Roughness'].default_value = rough
@@ -89,12 +74,35 @@ def pbr(name, color, metal, rough, coat=0, emission=None, strength=0, texture=No
         node = nodes.new('ShaderNodeTexImage')
         node.image = texture
         node.label = texture.name
-        material.node_tree.links.new(node.outputs['Color'], shader.inputs['Base Color'])
+        links.new(node.outputs['Color'], shader.inputs['Base Color'])
     if roughness_map is not None:
         node = nodes.new('ShaderNodeTexImage')
         node.image = roughness_map
         node.label = roughness_map.name
-        material.node_tree.links.new(node.outputs['Color'], shader.inputs['Roughness'])
+        links.new(node.outputs['Color'], shader.inputs['Roughness'])
+    if normal_map is not None:
+        node = nodes.new('ShaderNodeTexImage')
+        node.image = normal_map
+        node.label = normal_map.name
+        normal = nodes.new('ShaderNodeNormalMap')
+        normal.inputs['Strength'].default_value = normal_strength
+        links.new(node.outputs['Color'], normal.inputs['Color'])
+        links.new(normal.outputs['Normal'], shader.inputs['Normal'])
+    if orm_map is not None:
+        node = nodes.new('ShaderNodeTexImage')
+        node.image = orm_map
+        node.label = orm_map.name
+        channels = nodes.new('ShaderNodeSeparateColor')
+        links.new(node.outputs['Color'], channels.inputs['Color'])
+        links.new(channels.outputs['Green'], shader.inputs['Roughness'])
+        links.new(channels.outputs['Blue'], shader.inputs['Metallic'])
+        settings = bpy.data.node_groups.get('glTF Material Output')
+        if settings is None:
+            settings = bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
+            settings.interface.new_socket(name='Occlusion', in_out='INPUT', socket_type='NodeSocketFloat')
+        occlusion = nodes.new('ShaderNodeGroup')
+        occlusion.node_tree = settings
+        links.new(channels.outputs['Red'], occlusion.inputs['Occlusion'])
     if alpha < 1:
         material.surface_render_method = 'BLENDED'
         shader.inputs['Alpha'].default_value = alpha
@@ -104,7 +112,7 @@ def pbr(name, color, metal, rough, coat=0, emission=None, strength=0, texture=No
 
 def screen_material(kind):
     key = f'Display · {kind}'
-    material = pbr(key, '071B23', 0.08, 0.39, coat=0.22)
+    material = pbr(key, '071B23', 0.08, 0.44, coat=0.12)
     nodes = material.node_tree.nodes
     shader = nodes.get('Principled BSDF')
     node = nodes.new('ShaderNodeTexImage')
@@ -115,24 +123,24 @@ def screen_material(kind):
 
 
 def palette():
-    pbr('Azure forged alloy', '4386BB', 0.43, 0.39, 0.30,
-        texture=metal_texture('Azure through wear', '4A93C3', 0.135, 141))
-    pbr('Blue anodized edge', '76A9D0', 0.46, 0.39, 0.20)
-    pbr('Deep indigo alloy', '303B67', 0.48, 0.40, 0.32,
-        texture=metal_texture('Indigo anodic grain', '363C6F', 0.098, 147))
-    pbr('Lilac titanium', '847DAB', 0.50, 0.37, 0.32,
-        texture=metal_texture('Lilac machining grain', '847BA8', 0.12, 151))
-    pbr('Violet liner', '383454', 0.29, 0.49)
-    pbr('Gunmetal', '364450', 0.64, 0.42, texture=metal_texture('Gunmetal grain', '394753', 0.10, 142))
-    pbr('Carbon ceramic', '202930', 0.29, 0.61, texture=metal_texture('Carbon ceramic grain', '29343B', 0.068, 143))
-    pbr('Graphite upholstery', '262B3A', 0.06, 0.86,
-        texture=metal_texture('Graphite weave', '2A3243', 0.065, 157))
-    pbr('Brushed alloy', '8197AD', 0.75, 0.33, texture=metal_texture('Brushed alloy grain', '82939E', 0.13, 144),
-        roughness_map=metal_texture('Alloy machining roughness', '545454', 0.14, 145, non_color=True))
-    pbr('Rubber gasket', '10161C', 0.03, 0.77)
+    def finish(name, color, metal, rough, kind, seed, *, size=256, coat=0, strength=0.55):
+        albedo, orm, normal = bake_surface(name, color, rough, metal, seed, finish=kind, size=size)
+        pbr(name, color, metal, rough, coat=coat, texture=albedo, orm_map=orm,
+            normal_map=normal, normal_strength=strength)
+
+    finish('Azure forged alloy', '3C7DAE', 0.42, 0.54, 'coating', 141, size=512, coat=0.14)
+    finish('Blue anodized edge', '638EAD', 0.48, 0.58, 'steel', 142, coat=0.09)
+    finish('Deep indigo alloy', '2B3C65', 0.48, 0.57, 'coating', 147, size=512, coat=0.09)
+    finish('Lilac titanium', '746B98', 0.45, 0.56, 'coating', 151, size=512, coat=0.13)
+    finish('Violet liner', '32304D', 0.17, 0.65, 'ceramic', 156, coat=0.03)
+    finish('Gunmetal', '354753', 0.61, 0.52, 'steel', 157, size=512, coat=0.04)
+    finish('Carbon ceramic', '23313A', 0.17, 0.69, 'ceramic', 163)
+    finish('Graphite upholstery', '242B36', 0.04, 0.79, 'textile', 171, strength=0.72)
+    finish('Brushed alloy', '698094', 0.69, 0.54, 'steel', 144, coat=0.05)
+    finish('Rubber gasket', '151A22', 0.02, 0.78, 'seal', 186)
     pbr('Recess', '080D12', 0.2, 0.56)
-    pbr('Dark glass', '10202C', 0.27, 0.20, 0.46)
-    pbr('Obsidian lens', '111621', 0.22, 0.12, 0.69)
+    pbr('Dark glass', '10202C', 0.24, 0.31, 0.26)
+    pbr('Obsidian lens', '111621', 0.22, 0.23, 0.41)
     pbr('Ivory markings', 'ACC9D1', 0.14, 0.44, emission='6C9398', strength=0.25)
     pbr('Copper fastener', 'AA754D', 0.71, 0.38)
     pbr('Ochre underside', '70502C', 0.43, 0.46)
@@ -142,8 +150,8 @@ def palette():
     pbr('Amber indicator', 'AC5720', 0.2, 0.31, emission='FFAA52', strength=2.5)
     pbr('Honey phosphor', '90631B', 0.2, 0.27, 0.32, emission='FFBA43', strength=1.5)
     pbr('Amber paint', 'C88937', 0.33, 0.45, emission='B46729', strength=0.22)
-    pbr('Red key housing', '65112A', 0.19, 0.49, 0.23)
-    pbr('Crimson key', '9B1C32', 0.14, 0.33, 0.32, emission='FF2340', strength=0.82)
+    pbr('Red key housing', '521328', 0.12, 0.54, 0.13)
+    pbr('Crimson key', '8C1932', 0.11, 0.42, 0.19, emission='EE2641', strength=0.65)
     pbr('Warning diode', '811F2B', 0.19, 0.32, emission='FF4648', strength=1.65)
     pbr('Canopy glass', '83B3D2', 0.03, 0.58, alpha=0.008)
     pbr('Canopy reflections', '9BBBD5', 0.12, 0.38, alpha=0.053)
@@ -446,13 +454,15 @@ def mapped_panel(face, shape, height, width, level, material):
     buffer(face.zone, material).add(vertices, [tuple(range(len(vertices)))], [uv])
 
 
-def red_key(face, x, y, depth, width=0.105, height=0.046, active=True):
+def red_key(face, x, y, depth, width=0.105, height=0.046, active=True, label=None):
     face.panel(x, y, depth, width + 0.018, height + 0.017, 0.020, 0.008, 0.005, 'Recess')
     face.panel(x, y, depth + 0.015, width, height, 0.029, 0.008, 0.006, 'Red key housing')
     face.panel(x, y, depth + 0.030, width * 0.85, height * 0.72, 0.012, 0.006, 0.003,
                'Crimson key' if active else 'Red key housing')
     face.panel(x - width * 0.27, y, depth + 0.037, 0.005, height * 0.37, 0.003, 0.001, 0.0007,
                'Warning diode' if active else 'Ivory markings')
+    if label is not None:
+        print_label(face, x + width * 0.076, y, depth + 0.0367, label, height * 0.32)
 
 
 def badge(face, x, y, depth, name, width, label_size):
@@ -463,6 +473,22 @@ def badge(face, x, y, depth, name, width, label_size):
 def polygon_canopy(half):
     """Two mirrored jambs and chamfers with a single straight roof segment."""
     return half + [(-x, y, z) for x, y, z in reversed(half)]
+
+
+def rim_markings(zone, arch):
+    for segment, fraction, identifier in [(0, 0.84, 'T1'), (1, 0.68, 'TENUTA A'),
+                                          (3, 0.31, 'TENUTA B'), (4, 0.19, 'T2')]:
+        start, end = Vector(arch[segment]), Vector(arch[segment + 1])
+        tangent = (end - start).normalized()
+        outward = tangent.cross(Vector((0, 1, 0))).normalized()
+        position = start.lerp(end, fraction) + outward * 0.114 + Vector((0, -0.188, 0))
+        stamp = Face(zone, position, tangent, outward)
+        length = 0.209 if len(identifier) > 2 else 0.098
+        stamp.poly_decal(octagon(length, 0.047, 0.009), 0.002, 'Recess')
+        print_label(stamp, 0.003, 0.002, 0.003, identifier, 0.021)
+        w = length / 2
+        stamp.poly_decal([(-w + 0.009, -0.022), (w - 0.009, -0.022),
+                          (w - 0.011, -0.018), (-w + 0.011, -0.018)], 0.0031, 'Amber paint')
 
 
 def canopy():
@@ -490,6 +516,7 @@ def canopy():
     mitered_trim(zone, arch, -0.105, -0.122, 0.0105, 0.012, 'Cyan aperture')
     mitered_trim(zone, arch, 0.195, -0.185, 0.014, 0.013, 'Blue anodized edge')
     mitered_trim(zone, arch, 0.296, -0.094, 0.024, 0.039, 'Violet liner')
+    rim_markings(zone, arch)
 
     for segment, fraction in [(0, 0.64), (1, 0.34), (2, 0.18), (2, 0.82), (3, 0.66), (4, 0.36)]:
         gusset = rail_face(zone, arch, segment, fraction, 0.077)
@@ -654,7 +681,7 @@ def consoles():
     meter = Face(zone, gauge.point(0, 0.084, 0.144), gauge.horizontal, gauge.vertical)
     meter.decal(0.641, 0.278, 0, screen_material('energy'))
     for i in range(5):
-        red_key(gauge, (i - 2) * 0.141, -0.143, 0.122, 0.111, 0.065, active=i != 4)
+        red_key(gauge, (i - 2) * 0.141, -0.143, 0.122, 0.111, 0.065, active=i != 4, label=f'E{i + 1}')
     for sign in (-1, 1):
         bolt(gauge, sign * 0.384, 0.179, 0.122, 0.014)
         bolt(gauge, sign * 0.421, -0.189, 0.119, 0.015)
@@ -684,7 +711,8 @@ def bank(side):
         for column in range(5):
             x = (column - 2) * 0.110
             y = 0.101 - row * 0.094
-            red_key(top, x, y, 0.037, 0.086, 0.061, active=(row, column) not in ((0, 4), (2, 1)))
+            red_key(top, x, y, 0.037, 0.086, 0.061, active=(row, column) not in ((0, 4), (2, 1)),
+                    label=f'{1 + row * 5 + column:02}')
     for x in (-0.308, 0.308):
         for y in (-0.159, 0.162):
             bolt(top, x, y, 0.037, 0.012)
@@ -726,9 +754,9 @@ def studio_scene():
     lens = bpy.data.cameras.new('Over-shoulder view')
     lens.lens_unit = 'FOV'
     lens.sensor_fit = 'VERTICAL'
-    lens.angle = 56 * pi / 180
+    lens.angle = 72 * pi / 180
     camera = bpy.data.objects.new(lens.name, lens)
-    camera.location = (0.32, 0.32, -0.23)
+    camera.location = (0.28, 1.12, -0.30)
     camera.rotation_euler = (pi / 2, 0, 0)
     studio.objects.link(camera)
     scene.camera = camera

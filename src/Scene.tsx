@@ -1,6 +1,7 @@
 import { useGLTF } from '@react-three/drei'
 import { createPortal, useThree } from '@react-three/fiber'
-import { Bloom, EffectComposer, FXAA, Vignette } from '@react-three/postprocessing'
+import { Bloom, EffectComposer, FXAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
 import { Group, Mesh, PMREMGenerator } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -11,7 +12,7 @@ import { FlightCamera, type FlightInputRef } from './flight'
 import { Space, SUN_DIRECTION } from './Space'
 import { configureWindscreen } from './windscreen'
 
-const cockpitPaths = ['models/cockpit.glb?v=6', 'models/pilot-pod.glb?v=2']
+const cockpitPaths = ['models/cockpit.glb?v=7', 'models/pilot-pod.glb?v=3']
   .map(path => import.meta.env.BASE_URL + path)
 
 interface EntryProps {
@@ -28,7 +29,7 @@ function Reflections() {
     const generator = new PMREMGenerator(gl)
     const environment = generator.fromScene(room, 0.075, 0.1, 100, { size: 128 })
     scene.environment = environment.texture
-    scene.environmentIntensity = 0.48
+    scene.environmentIntensity = 0.55
     room.dispose()
     generator.dispose()
 
@@ -91,9 +92,9 @@ function Cockpit({ input, phase, shade, onEntered }: EntryProps & { input: Fligh
         <group ref={interiorOnly} visible={false}><primitive object={model} /></group>
         <primitive object={base} />
         <Actarus input={input} />
-        <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.4} color="#dbe4ff" />
-        <pointLight position={[-0.76, 0.18, -0.83]} color="#68bdff" intensity={2.25} distance={5} decay={2} />
-        <pointLight position={[1.10, 0.30, -2.68]} color="#ffcb9c" intensity={2.7} distance={5} decay={2} />
+        <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.2} color="#dbe4ff" />
+        <pointLight position={[-0.76, 0.18, -0.83]} color="#74b9ff" intensity={1.85} distance={5} decay={2} />
+        <pointLight position={[1.10, 0.30, -2.68]} color="#ffcb9c" intensity={2.2} distance={5} decay={2} />
       </group>
       <CockpitApproach
         phase={phase}
@@ -123,11 +124,11 @@ export function Scene({ onReady, phase, shade, onEntered, ...combat }: SceneProp
       <color attach="background" args={['#040713']} />
       {phase === 'flight' && <FlightCamera input={combat.input} />}
       {hdr && <Reflections />}
-      <hemisphereLight args={['#a7c1ed', '#331a34', 0.48]} />
+      <hemisphereLight args={['#a4bfed', '#32213c', 0.42]} />
       <directionalLight
         position={SUN_DIRECTION.clone().multiplyScalar(15)}
         color="#ffd5ca"
-        intensity={1.8}
+        intensity={2.0}
         castShadow
         shadow-mapSize={[512, 512]}
         shadow-camera-left={-6}
@@ -144,8 +145,9 @@ export function Scene({ onReady, phase, shade, onEntered, ...combat }: SceneProp
       <Cockpit input={combat.input} phase={phase} shade={shade} onEntered={onEntered} />
       {hdr && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
-          <Bloom mipmapBlur levels={5} intensity={0.57} luminanceThreshold={0.92} luminanceSmoothing={0.45} />
-          <Vignette offset={0.14} darkness={0.50} />
+          <Bloom mipmapBlur levels={5} intensity={0.46} luminanceThreshold={1.04} luminanceSmoothing={0.32} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+          <Vignette offset={0.13} darkness={0.44} />
           <FXAA />
         </EffectComposer>
       )}

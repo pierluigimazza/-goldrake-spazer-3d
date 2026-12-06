@@ -1,6 +1,6 @@
 # SPACER — Intercettazione Vega
 
-Fase 1 di un simulatore spaziale 3D. Dalle spalle di Actarus nella cabina dello Spacer, intercetta un minidisco di Vega in una fascia di asteroidi. Tre impatti neutralizzano il bersaglio, che rientra dopo pochi secondi per proseguire l’addestramento.
+Simulatore spaziale 3D dalla cabina dello Spacer. La nave madre di Vega lancia ondate miste di 10–15 minidischi da due baie. Osserva il lancio, attendi che la flotta si schieri e intercetta entrambe le versioni. Tre impatti neutralizzano un minidisco. La nave madre lancia una nuova ondata quando la precedente è stata abbattuta.
 
 ## Avvio
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Apri [localhost:3000](http://localhost:3000/) e attendi **Sistemi online**. Il gioco presenta il modulo di pilotaggio dall’esterno. Seleziona **Entra in cabina** per avvicinarti alla postazione e prendere i comandi dietro il parabrezza. Se hai attivato la riduzione del movimento nel sistema, la visuale passa subito alla posizione di volo.
+Apri [localhost:3000](http://localhost:3000/) e attendi **Sistemi online**. Il gioco presenta il modulo di pilotaggio dall’esterno. Seleziona **Entra in cabina** per avvicinarti alla postazione e assistere al lancio. Il display a destra mostra i mezzi usciti dalle baie e, dopo lo schieramento, quelli ancora attivi. Se hai attivato la riduzione del movimento nel sistema, la visuale passa subito alla posizione di volo.
 
 Per eseguire in locale la build di produzione:
 
@@ -27,7 +27,7 @@ L’anteprima usa la porta 3000. Chiudi il server di sviluppo prima di avviarla.
 | Input | Comando |
 | --- | --- |
 | Mouse | Orienta la mira nel cockpit |
-| Clic sinistro o Spazio | Spara, anche tenendo premuto |
+| Clic sinistro o Spazio | Spara durante l’ingaggio, anche tenendo premuto |
 | W/S e A/D | Avanza, arretra e trasla lateralmente |
 | Frecce | Orienta la mira da tastiera |
 | Esc o **Pausa** | Sospendi l’addestramento, poi seleziona **Riprendi** per continuare |
@@ -41,9 +41,9 @@ Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. Il m
 
 La visuale di volo è appena dietro il casco di Actarus, a destra della nuca. La camera guarda orizzontalmente attraverso il parabrezza e il campo visivo si allarga durante l’avvicinamento per includere i comandi sotto il mirino. Il casco ha una calotta grigia satinata, una cresta rossa arcuata e una visiera verde incassata nella maschera gialla a V. Le mappe PBR integrate nel GLB descrivono la trama della tuta, la grana della pelle e le finiture del casco. Il busto e il casco seguono le manovre e il rinculo, mentre la cinematica inversa tiene entrambe le mani in presa sulle leve.
 
-Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Le luci, le riflessioni, le ombre, il bloom e le particelle sono calcolati nel browser.
+Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Il cockpit e le navi hanno mappe PBR incorporate per colore, rugosità e microrilievo. La resa combina metallo lavorato, pannelli incisi, segnaletica tecnica, emissioni localizzate e tone mapping ACES nel browser.
 
-Il minidisco di Vega è modellato dalle tre viste di riferimento. Lo scafo lenticolare verde e viola integra prese d’aria incassate, una deriva dorsale e ali gialle a freccia. La nave vira durante l’avvicinamento. Il mirino e gli impulsi intersecano la geometria del modello, incluse le pinne.
+La nave madre di Vega ha uno scafo magenta a pannelli radiali, derive indaco e due antenne contrapposte. Le baie illuminate ospitano i punti d’uscita dei minidischi. Il **Classico** ha scafo verde e viola, prese d’aria incassate e ali gialle. Il **Serpente** ha scafo giallo, due derive magenta e un collo segmentato con ottiche verdi. I minidischi riusano la geometria e i materiali di ciascuna variante mediante istanze. Il mirino e gli impulsi intersecano i modelli 3D, incluse le pinne.
 
 I sorgenti Blender modificabili sono in `assets/blender/`. I modelli GLB caricati dal gioco sono in `public/models/`. Per rigenerarli da Blender 4.3 o successivo:
 
@@ -52,6 +52,8 @@ blender --background --python scripts/blender/build_cockpit.py
 blender --background --python scripts/blender/build_pilot_pod.py
 blender --background --python scripts/blender/build_actarus.py
 blender --background --python scripts/blender/build_vega.py
+blender --background --python scripts/blender/build_vega_serpente.py
+blender --background --python scripts/blender/build_vega_carrier.py
 blender --background --python scripts/blender/build_asteroids.py
 ```
 
@@ -69,14 +71,14 @@ Catture della build di produzione in WebKit a 1440 × 900.
 
 ![Visuale di volo appena dietro il casco di Actarus](docs/screenshot/cockpit.png)
 
-[Actarus in sterzata](docs/screenshot/sterzata.png) · [Confronto delle proporzioni](docs/screenshot/confronto-actarus.png)
+![La nave madre Vega durante il lancio dalle baie](docs/screenshot/lancio-vega.png)
+
+![Formazione mista di minidischi prima dell’ingaggio](docs/screenshot/formazione-vega.png)
 
 ![Aggancio e impatto sul minidisco di Vega](docs/screenshot/combattimento.png)
 
 Render Blender del modello di gioco. [Casco a tre quarti](docs/screenshot/actarus-studio.png) · [Casco di profilo](docs/screenshot/casco-profilo.png) · [Schiena di Actarus](docs/screenshot/schiena-actarus.png)
 
-## Viste del minidisco
+## Flotta Vega
 
-Render Blender del GLB di gioco. [Vista dall’alto](docs/screenshot/minidisco-alto.png) · [Profilo](docs/screenshot/minidisco-profilo.png)
-
-![Minidisco di Vega a tre quarti](docs/screenshot/minidisco-tre-quarti.png)
+Render Blender dei modelli di gioco. [Nave madre](docs/screenshot/vega-nave-madre.png) · [Minidischi Classico e Serpente](docs/screenshot/minidischi-vega.png)

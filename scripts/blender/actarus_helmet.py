@@ -13,7 +13,7 @@ from actarus_surfaces import (
 
 def helmet_materials(finish):
     rng = np.random.default_rng(1286)
-    u, v = coordinates(176)
+    u, v = coordinates(224)
     enamel_flow = periodic_noise(rng, u, v, 11, 12)
     enamel_grain = periodic_noise(rng, u, v, 51, 49)
     enamel = pack_finish(
@@ -21,6 +21,14 @@ def helmet_materials(finish):
         0.378 + 0.014 * enamel_flow + 0.012 * enamel_grain,
         normal_from_height(0.20 * enamel_flow + 0.27 * enamel_grain, 0.19),
         tinted_map((0.962, 0.652, 0.020), 0.014 * enamel_flow + 0.006 * enamel_grain),
+    )
+    red_flow = periodic_noise(rng, u, v, 7, 12)
+    red_peel = periodic_noise(rng, u, v, 73, 71)
+    red = pack_finish(
+        "Actarus two-stage vermilion lacquer",
+        0.348 + 0.057 * red_flow + 0.037 * red_peel,
+        normal_from_height(0.39 * red_peel + 0.11 * red_flow, 0.81),
+        tinted_map((0.784, 0.069, 0.116), 0.024 * red_flow + 0.009 * red_peel, red_bias=0.36),
     )
     green_film = exp(-1) + 0.63 * np.exp(-((v - 0.35) / 0.35)**2 - ((u - 0.49) / 0.47)**2)
     optical_grain = periodic_noise(rng, u, v, 10, 11)
@@ -32,14 +40,15 @@ def helmet_materials(finish):
                   0.027 + 0.128 * green_film), axis=-1),
     )
     finishes = {
-        "helmet_shell": finish("Actarus · graphite-silver helmet shell", "777c82", 0.45, metal=0.43, coat=0.055,
-                               texture=brushed_alloy("Actarus brushed shell", (0.464, 0.484, 0.507), 0.448, 801),
-                               normal_strength=0.11),
+        "helmet_shell": finish("Actarus · satin passivated titanium shell", "777c82", 0.42, metal=0.47, coat=0.095,
+                               texture=brushed_alloy("Actarus directional titanium", (0.464, 0.484, 0.507), 0.417, 801),
+                               normal_strength=0.26),
         "helmet_joint": finish("Actarus · recessed gray helmet joints", "62676b", 0.53, metal=0.36),
         "helmet_mount": finish("Actarus · machined satin ear surrounds", "929697", 0.37, metal=0.62, coat=0.11),
         "helmet_ear": finish("Actarus · dark titanium ear discs", "696b6b", 0.44, metal=0.45),
         "helmet_trim": finish("Actarus · visor and ear seals", "191c1b", 0.58),
-        "helmet_red": finish("Actarus · vermilion fin enamel", "c8101d", 0.36, metal=0.06, coat=0.075),
+        "helmet_red": finish("Actarus · vermilion fin lacquer", "c8101d", 0.35, metal=0.06, coat=0.115,
+                             texture=red, normal_strength=0.23),
         "helmet_yellow": finish("Actarus · warm yellow molded face shield", "f5a605", 0.38, metal=0.02, coat=0.075,
                                 texture=enamel, normal_strength=0.12),
         "helmet_visor": finish("Actarus · deep green optical laminate", "044d2b", 0.21, metal=0.08, coat=0.42,

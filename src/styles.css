@@ -17,6 +17,14 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; over
 body { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; }
 button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .game-shell {
   --chrome-padding: 27px;
@@ -167,7 +175,15 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   text-shadow: 0 0 10px #02040a, 0 1px 5px #02040a, 0 1px 4px #02040a;
 }
 .flight-hud__left { left: calc(var(--hud-inset) + env(safe-area-inset-left, 0px)); border-left: 1px solid #a2dcf480; background: linear-gradient(90deg, #090e1ac8, transparent); }
-.flight-hud__right { right: calc(var(--hud-inset) + env(safe-area-inset-right, 0px)); border-right: 1px solid #ff987788; text-align: right; background: linear-gradient(270deg, #130b16e0, #130b1640); }
+.flight-hud__right {
+  --fleet-accent: #ffa58d;
+  right: calc(var(--hud-inset) + env(safe-area-inset-right, 0px));
+  border-right: 1px solid color-mix(in srgb, var(--fleet-accent) 60%, transparent);
+  text-align: right;
+  background: linear-gradient(270deg, #11101ae8, #130b1640);
+}
+.flight-hud__right[data-stage="launch"] { --fleet-accent: #ffd285; }
+.flight-hud__right[data-stage="formation"], .flight-hud__right[data-stage="regroup"] { --fleet-accent: var(--cyan); }
 .hud-title {
   color: var(--cyan);
   display: flex;
@@ -176,8 +192,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   font: 500 9px/1.25 var(--mono);
   letter-spacing: .14em;
 }
-.flight-hud__right .hud-title { justify-content: flex-end; color: #ffa58d; }
-.contact-dot { background: #ff755d; box-shadow: 0 0 10px #ff725e90; width: 5px; height: 5px; }
+.flight-hud__right .hud-title { justify-content: flex-end; color: var(--fleet-accent); }
+.contact-dot { background: var(--fleet-accent); box-shadow: 0 0 8px var(--fleet-accent); width: 5px; height: 5px; }
 .hud-text { font: 600 20px/1.05 var(--condensed); letter-spacing: .065em; text-transform: uppercase; }
 .hud-sub {
   margin-top: 5px;
@@ -185,18 +201,27 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   font: 400 10px var(--mono);
   letter-spacing: .11em;
 }
-.target-integrity {
+.fleet-status, .target-readout {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+}
+.fleet-status strong { color: var(--fleet-accent); font-weight: 500; }
+.target-readout { margin-top: 3px; color: #bfcbdf; font: 400 10px var(--mono); }
+.fleet-track, .target-integrity {
   display: flex;
   justify-content: flex-end;
   gap: 3px;
   margin-top: 3px;
 }
-.target-integrity i {
+.fleet-track i, .target-integrity i {
   width: 14px;
   height: 2px;
   background: #422b36;
 }
-.target-integrity i[data-filled="true"] { background: #ffa58d; }
+.fleet-track i { width: clamp(5px, .57vw, 9px); height: 3px; }
+.fleet-track i[data-filled="true"], .target-integrity i[data-filled="true"] { background: var(--fleet-accent); }
 .compass {
   position: absolute;
   top: 12.5%;
@@ -243,6 +268,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 }
 .reticle--locked { --reticle-color: #ffd2a3; }
 .reticle--hit { --reticle-color: #ff9a76; }
+.reticle[data-engaged="false"] { opacity: .52; }
 .reticle__arc {
   width: 36px;
   height: 36px;

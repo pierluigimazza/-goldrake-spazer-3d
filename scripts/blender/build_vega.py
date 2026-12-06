@@ -4,13 +4,15 @@ Run: blender -b --python scripts/blender/build_vega.py
 Blender -Y is the bow. glTF exports the bow toward +Z with +Y up.
 """
 
-from array import array
 from math import atan, cos, pi, radians, sin, sqrt, tau
 from pathlib import Path
-import random
+import sys
 
 import bmesh
 import bpy
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vega_armor import Finish, SurfaceAtlas
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,71 +24,21 @@ CIRCULAR_JOINTS = (0.32, 0.83)
 JOINT_ANGLES = tuple(radians(angle) for angle in (-149, -44, 44, 149))
 
 
-def linear(rgb_hex):
-    rgb = [int(rgb_hex[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb)
-
-
-def satin_texture(name, center):
-    """A subtle packed roughness finish, with no markings burned into the paint."""
-    size = 64
-    randomizer = random.Random(705)
-    cells = [randomizer.uniform(-1, 1) for _ in range(64)]
-    pixels = array("f")
-    for j in range(size):
-        y = j / 8
-        iy = int(y)
-        dy = y - iy
-        dy = dy * dy * (3 - 2 * dy)
-        for i in range(size):
-            x = i / 8
-            ix = int(x)
-            dx = x - ix
-            dx = dx * dx * (3 - 2 * dx)
-            low = cells[iy * 8 + ix] * (1 - dx) + cells[iy * 8 + (ix + 1) % 8] * dx
-            high = cells[((iy + 1) % 8) * 8 + ix] * (1 - dx) + cells[((iy + 1) % 8) * 8 + (ix + 1) % 8] * dx
-            roughness = center + 0.026 * (low * (1 - dy) + high * dy) + randomizer.uniform(-0.006, 0.006)
-            pixels.extend((roughness, roughness, roughness, 1))
-    image = bpy.data.images.new(name, size, size, alpha=False)
-    image.colorspace_settings.name = "Non-Color"
-    image.pixels.foreach_set(pixels)
-    image.pack()
-    return image
-
-
-def finish(name, hex_rgb, metallic, roughness, texture=None, coat=0):
-    mat = bpy.data.materials.new(name)
-    mat.diffuse_color = (*linear(hex_rgb), 1)
-    mat.use_nodes = True
-    nodes = mat.node_tree.nodes
-    shader = nodes.get("Principled BSDF")
-    shader.inputs["Base Color"].default_value = mat.diffuse_color
-    shader.inputs["Metallic"].default_value = metallic
-    shader.inputs["Roughness"].default_value = roughness
-    shader.inputs["Coat Weight"].default_value = coat
-    shader.inputs["Coat Roughness"].default_value = 0.32
-    if texture:
-        image = nodes.new("ShaderNodeTexImage")
-        image.image = texture
-        mat.node_tree.links.new(image.outputs["Color"], shader.inputs["Roughness"])
-    return mat
-
-
 def make_finishes():
-    satin = satin_texture("Satin enamel roughness", 0.37)
-    yellow = satin_texture("Yellow enamel roughness", 0.33)
-    return {
-        "green": finish("Green forward alloy", "287b46", 0.24, 0.37, satin, coat=0.19),
-        "violet": finish("Violet aft alloy", "572e89", 0.24, 0.37, satin, coat=0.19),
-        "green_lower": finish("Green ventral enamel", "1a5537", 0.20, 0.37, satin, coat=0.13),
-        "violet_lower": finish("Violet ventral enamel", "3e225f", 0.20, 0.37, satin, coat=0.13),
-        "green_joint": finish("Green engraved joints", "164e30", 0.18, 0.50),
-        "violet_joint": finish("Violet engraved joints", "392150", 0.18, 0.50),
-        "yellow": finish("Yellow flight surfaces", "dfbf26", 0.12, 0.33, yellow, coat=0.16),
-        "vent_bevel": finish("Vent recess shoulders", "153828", 0.18, 0.47),
-        "vent": finish("Black vent wells", "0d1513", 0.04, 0.64),
-        "pin": finish("Flush hatch fasteners", "3b6752", 0.41, 0.36),
-    }
+    return SurfaceAtlas("Vega A", {
+        "green": Finish("358779", 0.39, 0.39, "shell"),
+        "violet": Finish("613579", 0.39, 0.41, "shell"),
+        "green_lower": Finish("205348", 0.44, 0.52, "shell"),
+        "violet_lower": Finish("392758", 0.44, 0.52, "shell"),
+        "green_joint": Finish("164c41", 0.52, 0.46),
+        "violet_joint": Finish("3a214d", 0.52, 0.46),
+        "yellow": Finish("dccc46", 0.35, 0.27, "foil"),
+        "vent_bevel": Finish("205047", 0.36, 0.64),
+        "vent": Finish("101f24", 0.58, 0.36),
+        "pin": Finish("86a3a0", 0.34, 0.75),
+        "nav": Finish("72ccc0", 0.22, 0.30, emission="64b9b1"),
+        "drive": Finish("5f409f", 0.36, 0.43, emission="6550ae"),
+    })
 
 
 def make_mesh(name, coordinates, faces, materials, indices=None, projection="XY"):
@@ -107,7 +59,7 @@ def make_mesh(name, coordinates, faces, materials, indices=None, projection="XY"
     for loop in mesh.loops:
         point = mesh.vertices[loop.vertex_index].co / RADIUS
         first = point.x if projection == "XY" else point.y
-        uv.data[loop.index].uv = (first * 0.43 + 0.5, point[second_axis] * 0.43 + 0.5)
+        uv.data[loop.index].uv = (first * 0.30 + 0.5, point[second_axis] * 0.30 + 0.5)
     for face in mesh.polygons:
         face.use_smooth = True
     mesh.update()
@@ -142,16 +94,16 @@ def top_surface(radius, angle):
 def make_hull(materials):
     """Model the single rounded lens with true shallow incisions in the upper shell."""
     boundary = pi / 2 + atan(COLOR_SPLIT_SLOPE)
-    angle_samples = {tau * i / 144 for i in range(144)}
+    angle_samples = {tau * i / 88 for i in range(88)}
     angle_samples.update((boundary, tau - boundary))
     for center in JOINT_ANGLES:
         for offset in (-0.0042, -0.0022, 0, 0.0022, 0.0042):
             angle_samples.add((center + offset) % tau)
     angles = sorted(angle_samples)
-    radial_samples = {sin(i * pi / 94) for i in range(1, 47)}
+    radial_samples = {sin(i * pi / 56) for i in range(1, 28)}
+    under = [(r, "bottom", -0.018 - 0.116 * sqrt(1 - r * r)) for r in sorted(radial_samples)]
     for center in CIRCULAR_JOINTS:
         radial_samples.update(center + offset for offset in (-0.004, -0.0019, 0, 0.0019, 0.004))
-    under = [(radius, "bottom", -0.018 - 0.116 * sqrt(1 - radius * radius)) for radius in sorted(radial_samples)]
     lip = [(0.99986, "bottom", -0.020), (1.0, "lip", -0.0105), (0.99994, "top", 0.003)]
     top = [(radius, "top", None) for radius in sorted(radial_samples, reverse=True)]
     rings = under + lip + top
@@ -290,8 +242,35 @@ def engravings(materials):
             make_mesh("Flush retaining pin", vertices, faces, [materials["pin"]])
 
 
-def make_minidisc():
-    materials = make_finishes()
+def flight_lights(materials):
+    """Seat flush position lights and a recessed array along the stern lip."""
+    for angle in (-107, -98, 98, 107):
+        x, y = polar(0.934, radians(angle))
+        rings = [[(x + cos(i * tau / 12) * radius, y + sin(i * tau / 12) * radius,
+                   lens_top(0.934) + lift) for i in range(12)]
+                 for radius, lift in ((0.016, -0.005), (0.012, 0.003), (0.009, 0.005))]
+        vertices, faces = close_loft(rings)
+        make_mesh("Teal inboard position lamp", vertices, faces, [materials["nav"]])
+
+    for angle in (150, 165, 180, 195, 210):
+        x, y = polar(0.966, radians(angle))
+        across_x, across_y = -y / 0.966, x / 0.966
+        rings = []
+        for size, depth in ((1.0, -0.006), (0.83, 0.001), (0.63, 0.006)):
+            ring = []
+            for i in range(14):
+                phi = i * tau / 14
+                span = 0.043 * size * cos(phi)
+                ring.append((x + across_x * span, y + across_y * span,
+                             -0.040 + depth + 0.015 * size * sin(phi)))
+            rings.append(ring)
+        vertices, faces = close_loft(rings)
+        indices = [0] * 15 + [1] * 15
+        make_mesh("Ventral plasma slot with machined edge", vertices, faces,
+                  [materials["vent_bevel"], materials["drive"]], indices)
+
+
+def make_minidisc(materials):
     hull = make_hull(materials)
     cutters = [sink_vent(hull, f"Intake well {index:02}", radians(angle), materials)
                for index, angle in enumerate((-93, -69, -44, -20, 20, 44, 69, 93), 1)]
@@ -328,10 +307,11 @@ def make_minidisc():
               (1.124, -0.018, 0.018, 0.006))
     center_foil("Swept green dorsal tail", dorsal, materials["green"], (1.130, -0.002, 0))
     engravings(materials)
+    flight_lights(materials)
     return hull, cutters
 
 
-def export_model(hull, cutters):
+def export_model(hull, cutters, atlas):
     bpy.context.view_layer.objects.active = hull
     hull.select_set(True)
     for modifier in list(hull.modifiers):
@@ -343,6 +323,7 @@ def export_model(hull, cutters):
     bpy.ops.object.join()
     hull.name = "VegaMinidisc"
     hull.data.name = "Vega minidisc — airframe"
+    atlas.consolidate(hull)
     bpy.ops.export_scene.gltf(filepath=str(MODELS / "vega.glb"), export_format="GLB")
 
 
@@ -351,10 +332,11 @@ def main():
     MODELS.mkdir(parents=True, exist_ok=True)
     SOURCES.mkdir(parents=True, exist_ok=True)
     bpy.context.preferences.filepaths.save_version = 0
-    hull, cutters = make_minidisc()
+    atlas = make_finishes()
+    hull, cutters = make_minidisc(atlas.slots)
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.wm.save_as_mainfile(filepath=str(SOURCES / "vega.blend"), compress=True)
-    export_model(hull, cutters)
+    export_model(hull, cutters, atlas)
 
 
 if __name__ == "__main__":

@@ -13,11 +13,13 @@ import sys
 
 import bpy
 from mathutils import Vector
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actarus_surfaces import coordinates, image_from_map, normal_from_height, periodic_noise, tinted_map
 from build_cockpit import (
-    Face, MeshBuffer, ROOT, bolt, buffer, louver, material_slots, metal_texture,
-    octagon, parts, pbr, print_label, round_profile, trapezoid,
+    Face, MeshBuffer, ROOT, bolt, buffer, louver, material_slots, octagon, parts,
+    pbr, print_label, rgb, round_profile, trapezoid,
 )
 
 
@@ -26,27 +28,82 @@ BACK = 'PodBack'
 LEVER_PIVOT = (0.600, 2.085, -1.135)
 
 
+def anodized_finish(name, roughness, seed):
+    """Keep machining in the reflection and use only faint wear in the pigment."""
+    rng = np.random.default_rng(seed)
+    u, v = coordinates(224)
+    rolled_grain = periodic_noise(rng, u, v, 7, 94)
+    cut_grain = periodic_noise(rng, u, v, 31, 83)
+    substrate = periodic_noise(rng, u, v, 7, 8)
+    patina = periodic_noise(rng, u, v, 15, 17)
+    pores = periodic_noise(rng, u, v, 119, 105)
+
+    scratches = np.zeros_like(u)
+    for _ in range(45):
+        x, y = rng.uniform(0, 1, 2)
+        length = rng.uniform(0.018, 0.092)
+        width = rng.uniform(0.0014, 0.0035)
+        horizontal = (u - x + 0.5) % 1 - 0.5
+        vertical = (v - y + 0.5) % 1 - 0.5 - horizontal * rng.uniform(-0.15, 0.15)
+        scratches += rng.uniform(0.18, 0.55) * np.exp(-(horizontal / length) ** 2 - (vertical / width) ** 2)
+    np.clip(scratches, 0, 1, out=scratches)
+
+    machining = 0.50 * rolled_grain + 0.34 * cut_grain + 0.16 * pores
+    rough = roughness + 0.086 * substrate + 0.037 * patina + 0.038 * machining + 0.13 * scratches
+    height = 0.56 * machining + 0.13 * patina - 0.44 * scratches
+    pigment = 0.053 * substrate + 0.024 * patina + 0.025 * machining + 0.083 * scratches
+    return (
+        image_from_map(f'{name} · roughness', rough),
+        image_from_map(f'{name} · micro normal', normal_from_height(height, 0.77)),
+        pigment,
+    )
+
+
+def upholstery_finish():
+    rng = np.random.default_rng(2160)
+    u, v = coordinates(160)
+    twist = periodic_noise(rng, u, v, 14, 14)
+    grain = periodic_noise(rng, u, v, 57, 45)
+    warp = (0.5 + 0.5 * np.cos(2 * pi * (21 * u + 0.086 * twist))) ** 2
+    weft = (0.5 + 0.5 * np.cos(2 * pi * (19 * v - 0.091 * twist))) ** 2
+    cross = 0.5 + 0.5 * np.cos(2 * pi * (10.5 * u - 9.5 * v))
+    cord = warp * cross + weft * (1 - cross)
+    pile = 0.89 * cord + grain * 0.11
+    name = 'Pod graphite ballistic textile'
+    return (
+        image_from_map(f'{name} · roughness', 0.79 - 0.094 * pile + 0.033 * grain),
+        image_from_map(f'{name} · micro normal', normal_from_height(pile, 0.76)),
+        0.031 * (pile - 0.4) + 0.018 * grain + 0.017 * twist,
+    )
+
+
+def coated_material(name, color, metallic, roughness, coat, finish, *, warmth=0.0, relief=0.62):
+    rough_map, normal_map, tint = finish
+    albedo = image_from_map(f'{name} · albedo', tinted_map(rgb(color), tint, red_bias=warmth), srgb=True)
+    return pbr(name, color, metallic, roughness, coat, texture=albedo, roughness_map=rough_map,
+               normal_map=normal_map, normal_strength=relief)
+
+
 def pod_palette():
-    pbr('Pod azure enamel', '438AC0', 0.39, 0.32, 0.34,
-        texture=metal_texture('Pod azure directional machining', '428AC1', 0.062, 214))
-    pbr('Pod blue lip', '79B4DC', 0.43, 0.29, 0.24)
-    pbr('Pod indigo shell', '28517C', 0.43, 0.41, 0.24,
-        texture=metal_texture('Pod indigo anodized finish', '2A5081', 0.058, 228))
-    pbr('Pod graphite padding', '292F3C', 0.08, 0.77,
-        texture=metal_texture('Pod graphite upholstery grain', '292F39', 0.063, 215))
-    pbr('Pod padding welt', '3A4454', 0.10, 0.70)
-    pbr('Pod black gasket', '101720', 0.08, 0.69)
-    pbr('Pod golden yellow', 'E8AE28', 0.39, 0.28, 0.36,
-        texture=metal_texture('Pod gold ceramic enamel', 'EFB82D', 0.052, 216))
-    pbr('Pod gold edge', 'EFC35A', 0.48, 0.31, 0.28)
-    pbr('Pod ochre joint', '90602C', 0.45, 0.43, 0.21)
-    pbr('Pod dark lens', '111C24', 0.15, 0.23, 0.45)
+    blue = anodized_finish('Pod machined blue alloy', 0.39, 5214)
+    bronze = anodized_finish('Pod sanded bronze anodization', 0.36, 5216)
+    cloth = upholstery_finish()
+    coated_material('Pod azure enamel', '326C96', 0.52, 0.39, 0.23, blue)
+    coated_material('Pod blue lip', '6D9AB5', 0.70, 0.36, 0.20, blue, relief=0.49)
+    coated_material('Pod indigo shell', '244769', 0.52, 0.43, 0.16, blue, relief=0.52)
+    coated_material('Pod graphite padding', '282F38', 0.04, 0.77, 0, cloth, relief=0.78)
+    pbr('Pod padding welt', '3B4652', 0.05, 0.69, normal_map=cloth[1], normal_strength=0.32)
+    pbr('Pod black gasket', '111A23', 0.03, 0.76)
+    coated_material('Pod golden yellow', 'C79334', 0.69, 0.36, 0.21, bronze, warmth=0.14)
+    coated_material('Pod gold edge', 'E0AD56', 0.73, 0.34, 0.18, bronze, warmth=0.12, relief=0.45)
+    pbr('Pod ochre joint', '74532A', 0.54, 0.48, 0.13)
+    pbr('Pod dark lens', '101C26', 0.19, 0.24, 0.51)
     pbr('Pod honey guide', '916220', 0.19, 0.34, emission='FFCB58', strength=1.6)
-    pbr('Gunmetal', '364450', 0.56, 0.42)
+    pbr('Gunmetal', '283743', 0.63, 0.43, roughness_map=blue[0], normal_map=blue[1], normal_strength=0.55)
     pbr('Carbon ceramic', '242830', 0.12, 0.61)
     pbr('Recess', '0B1119', 0.14, 0.63)
-    pbr('Brushed alloy', '7D919F', 0.70, 0.39)
-    pbr('Copper fastener', 'B99159', 0.71, 0.35)
+    pbr('Brushed alloy', '718999', 0.81, 0.38, roughness_map=blue[0], normal_map=blue[1], normal_strength=0.42)
+    pbr('Copper fastener', 'AA8250', 0.77, 0.36, roughness_map=bronze[0])
     pbr('Ivory markings', 'ACC9D1', 0.14, 0.49)
     pbr('Amber paint', 'C98B38', 0.33, 0.49)
     pbr('Amber indicator', 'AC5720', 0.20, 0.33, emission='FFAF53', strength=1.55)
@@ -56,12 +113,21 @@ def pod_palette():
 def loft(zone, sections, seam_materials, cap_material):
     """Join shaped cross-sections with panel strips and a closed body at each end."""
     size = len(sections[0])
+    centerline = [sum((Vector(vertex) for vertex in section), Vector((0, 0, 0))) / size
+                  for section in sections]
+    stations = [0.0]
+    for previous, following in zip(centerline, centerline[1:]):
+        stations.append(stations[-1] + (following - previous).length * 2.25)
     for row in range(len(sections) - 1):
         previous, following = sections[row:row + 2]
         for edge in range(size):
             end = (edge + 1) % size
             panel = [previous[edge], previous[end], following[end], following[edge]]
-            uv = [(row * 0.49, 0), (row * 0.49, 0.33), ((row + 1) * 0.49, 0.33), ((row + 1) * 0.49, 0)]
+            across = (edge * 0.381) % 1
+            width_previous = (Vector(previous[end]) - Vector(previous[edge])).length * 2.25
+            width_following = (Vector(following[end]) - Vector(following[edge])).length * 2.25
+            u, next_u = stations[row:row + 2]
+            uv = [(u, across), (u, across + width_previous), (next_u, across + width_following), (next_u, across)]
             buffer(zone, seam_materials[edge]).add(panel, [(0, 1, 2, 3)], [uv])
     for section, order in [(sections[0], tuple(reversed(range(size)))), (sections[-1], tuple(range(size)))]:
         uv = [(section[index][0] * 2, section[index][2] * 2) for index in order]

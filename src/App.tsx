@@ -14,6 +14,13 @@ import { Scene } from './Scene'
 
 const digits = (value: number, width = 2) => String(Math.round(value)).padStart(width, '0')
 const compassMarks = [-45, -30, -15, 0, 15, 30, 45]
+const fleetStages = {
+  approach: { label: 'CONTATTO CAPITALE', title: 'Nave madre Vega' },
+  launch: { label: 'BAIE DI LANCIO APERTE', title: 'Lancio minidischi' },
+  formation: { label: 'FLOTTA VEGA', title: 'Schieramento in corso' },
+  combat: { label: 'INGAGGIO', title: 'Minidischi Vega' },
+  regroup: { label: 'ONDATA NEUTRALIZZATA', title: 'Settore libero' },
+} satisfies Record<FlightTelemetry['stage'], { label: string; title: string }>
 
 class RenderBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -75,6 +82,12 @@ function Compass({ bearing }: { bearing: number }) {
 
 function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; active: boolean }) {
   const flash = telemetry.hitFlash > 0
+  const stage = fleetStages[telemetry.stage]
+  const engaged = telemetry.stage === 'combat'
+  const targetName = telemetry.targetKind === 'serpente' ? 'Minidisco Serpente' : 'Minidisco Classico'
+  const deploying = telemetry.stage === 'launch' || telemetry.stage === 'formation'
+  const wave = `ONDATA ${digits(telemetry.wave)}`
+
   return (
     <div className="flight-hud" aria-hidden="true">
       <div className="flight-hud__left">
@@ -83,17 +96,29 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
         <div className="hud-sub">SETTORE 07</div>
       </div>
       <Compass bearing={telemetry.bearing} />
-      <div className="flight-hud__right">
-        <div className="hud-title"><span className="contact-dot" /> CONTATTO OSTILE</div>
-        <div className="hud-text">Minidisco Vega</div>
-        <div className="hud-sub" data-testid="contact-status">
-          {telemetry.contact ? `${digits(telemetry.range * 10, 3)} m` : 'SCANSIONE IN CORSO'}
+      <div className="flight-hud__right" data-stage={telemetry.stage}>
+        <div className="hud-title"><span className="contact-dot" /> {stage.label}</div>
+        <div className="hud-text">{engaged && telemetry.contact ? targetName : stage.title}</div>
+        <div className="hud-sub fleet-status" data-testid="contact-status">
+          <span>{wave}</span>
+          {deploying && <strong>{digits(telemetry.launched)} / {digits(telemetry.waveSize)} USCITI</strong>}
+          {engaged && <strong>{digits(telemetry.remaining)} / {digits(telemetry.waveSize)} ATTIVI</strong>}
         </div>
-        {telemetry.contact && (
-          <div className="target-integrity">
-            {[1, 2, 3].map(segment => (
-              <i key={segment} data-filled={segment <= Math.round(telemetry.integrity * 3)} />
+        {deploying && (
+          <div className="fleet-track">
+            {Array.from({ length: telemetry.waveSize }, (_, index) => (
+              <i key={index} data-filled={index < telemetry.launched} />
             ))}
+          </div>
+        )}
+        {engaged && telemetry.contact && (
+          <div className="target-readout">
+            <span>{digits(telemetry.range * 10, 3)} m</span>
+            <div className="target-integrity">
+              {[1, 2, 3].map(segment => (
+                <i key={segment} data-filled={segment <= Math.round(telemetry.integrity * 3)} />
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -109,6 +134,7 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
         className={`reticle${telemetry.locked ? ' reticle--locked' : ''}${flash ? ' reticle--hit' : ''}`}
         data-testid="aim-reticle"
         data-locked={telemetry.locked}
+        data-engaged={engaged}
       >
         <span className="reticle__arc" />
         <span className="reticle__axes" />
@@ -117,7 +143,7 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
       </div>
       {active && (flash || telemetry.locked) && (
         <div className={`shot-feedback${flash ? ' shot-feedback--hit' : ''}`}>
-          {flash ? (telemetry.contact ? 'IMPATTO CONFERMATO' : 'BERSAGLIO NEUTRALIZZATO') : 'BERSAGLIO AGGANCIATO'}
+          {flash ? (telemetry.hitDestroyed ? 'BERSAGLIO NEUTRALIZZATO' : 'IMPATTO CONFERMATO') : 'BERSAGLIO AGGANCIATO'}
         </div>
       )}
     </div>
@@ -236,6 +262,11 @@ export default function App() {
         data-ready={ready}
         data-active={active}
         data-phase={phase}
+        data-stage={telemetry.stage}
+        data-wave={telemetry.wave}
+        data-wave-size={telemetry.waveSize}
+        data-launched={telemetry.launched}
+        data-remaining={telemetry.remaining}
       >
         <GameView
           touch={touch}
@@ -250,9 +281,14 @@ export default function App() {
         />
 
         {!ready && <div className="loading" role="status"><i /> INIZIALIZZAZIONE COCKPIT</div>}
-        {ready && phase === 'flight' && <FlightOverlay telemetry={telemetry} active={active} />}
+        {ready && phase === 'flight' && (
+          <>
+            <FlightOverlay telemetry={telemetry} active={active} />
+            <span className="sr-only" role="status">{fleetStages[telemetry.stage].title}</span>
+          </>
+        )}
         <div className="entry-shade" ref={shade} aria-hidden="true" />
-        {ready && active && (
+        {ready && active && telemetry.stage === 'combat' && (
           <button className="touch-fire" type="button" aria-label="Spara" {...controls.fireBindings}>
             <Crosshair size={24} /><span>SPARA</span>
           </button>

@@ -2,17 +2,19 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
-  AdditiveBlending, Color, DynamicDrawUsage, Group, InstancedMesh, MathUtils,
-  Mesh, Object3D, PointLight, Quaternion, Raycaster, Vector3, type Intersection,
+  AdditiveBlending, Color, DynamicDrawUsage, InstancedMesh, MathUtils,
+  Object3D, PointLight, Quaternion, Vector3, type Camera,
 } from 'three'
 import type { FlightInputRef } from './flight'
+import {
+  createFleet, disposeFleet, fleetUrls, hitContact, hullCapacity, initialWaveSize, traceFleet, updateFleet,
+  type VegaContact, type VegaFleet, type VegaStage, type VegaVariant,
+} from './VegaFleet'
 
-const vegaUrl = `${import.meta.env.BASE_URL}models/vega.glb?v=2`
 const pulseCapacity = 12
 const sparkCapacity = 144
 const cooldownSeconds = 0.24
-const hullCapacity = 3
-const engagementDistance = 25
+const scanRange = 128
 const up = new Vector3(0, 1, 0)
 const pulseColor = new Color(0.28, 1.65, 3.1)
 const haloColor = new Color(0.08, 0.55, 1.7)
@@ -32,16 +34,23 @@ export interface FlightTelemetry {
   targetX: number
   targetY: number
   targetVisible: boolean
+  stage: VegaStage
+  wave: number
+  waveSize: number
+  launched: number
+  remaining: number
+  targetKind: VegaVariant | null
+  hitDestroyed: boolean
 }
 
 export const initialTelemetry: FlightTelemetry = {
-  range: engagementDistance,
+  range: 0,
   locked: false,
   shots: 0,
   hits: 0,
   destroyed: 0,
-  contact: true,
-  integrity: 1,
+  contact: false,
+  integrity: 0,
   cooldown: 0,
   hitFlash: 0,
   bearing: 0,
@@ -49,6 +58,13 @@ export const initialTelemetry: FlightTelemetry = {
   targetX: 0,
   targetY: 0,
   targetVisible: false,
+  stage: 'approach',
+  wave: 1,
+  waveSize: initialWaveSize,
+  launched: 0,
+  remaining: initialWaveSize,
+  targetKind: null,
+  hitDestroyed: false,
 }
 
 interface CombatProps {
@@ -62,16 +78,16 @@ function createSimulation() {
   let seed = 1419
 
   return {
-    elapsed: 0,
     telemetryClock: 0,
-    hull: hullCapacity,
     lastLocked: false,
+    lastStage: 'approach' as VegaStage,
+    lastLaunched: 0,
     shots: 0,
     hits: 0,
     destroyed: 0,
     cooldown: 0,
-    recovery: 0,
     lastFlash: 0,
+    hitDestroyed: false,
     pulseFlash: 0,
     impactFlash: 0,
     sparkCursor: 0,
@@ -104,33 +120,28 @@ function createSimulation() {
     end: new Vector3(),
     previous: new Vector3(),
     projected: new Vector3(),
-    targetRay: new Raycaster(),
-    targetIntersections: [] as Intersection[],
+    hit: { contact: null as VegaContact | null, fraction: 0 },
     fadedColor: new Color(),
   }
 }
 
 type Simulation = ReturnType<typeof createSimulation>
 
-function traceTarget(
-  start: Vector3,
-  end: Vector3,
-  target: Object3D,
-  sim: Simulation,
-) {
-  const { targetRay, targetIntersections } = sim
-  const direction = targetRay.ray.direction.subVectors(end, start)
-  const length = direction.length()
-  if (length < 0.00001) return -1
-  targetRay.ray.origin.copy(start)
-  direction.multiplyScalar(1 / length)
-  targetRay.far = length
+function closestInView(fleet: VegaFleet, camera: Camera, projected: Vector3) {
+  let best: VegaContact | null = null
+  let bestRank = Infinity
+  for (const contact of fleet.contacts) {
+    if (!contact.object.visible) continue
 
-  // Test the swept pulse against the disc and fins as seen from the cockpit.
-  targetRay.intersectObject(target, true, targetIntersections)
-  const firstHit = targetIntersections[0]
-  targetIntersections.length = 0
-  return firstHit ? firstHit.distance / length : -1
+    projected.copy(contact.object.position).project(camera)
+    if (projected.z < -1 || projected.z > 1) continue
+    const rank = projected.x ** 2 + projected.y ** 2
+    if (rank < bestRank) {
+      best = contact
+      bestRank = rank
+    }
+  }
+  return best
 }
 
 function emitSparks(sim: Simulation, position: Vector3, large: boolean) {
@@ -207,9 +218,10 @@ function updateSparkMesh(sim: Simulation, sparks: InstancedMesh, dt: number) {
 }
 
 export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
-  const { scene } = useGLTF(vegaUrl)
+  const [classic, serpent, carrier] = useGLTF(fleetUrls)
+  const fleet = useMemo(() => createFleet(classic.scene, serpent.scene, carrier.scene),
+    [classic.scene, serpent.scene, carrier.scene])
   const simulated = useMemo(createSimulation, [])
-  const target = useRef<Group>(null)
   const pulseCores = useRef<InstancedMesh>(null)
   const pulseHalos = useRef<InstancedMesh>(null)
   const sparks = useRef<InstancedMesh>(null)
@@ -217,13 +229,6 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
   const impactLight = useRef<PointLight>(null)
 
   useLayoutEffect(() => {
-    scene.traverse((node) => {
-      if (node instanceof Mesh) {
-        node.castShadow = true
-        node.receiveShadow = true
-        node.geometry.computeBoundingBox()
-      }
-    })
     for (const mesh of [pulseCores.current, pulseHalos.current, sparks.current]) {
       if (mesh) {
         mesh.count = 0
@@ -236,56 +241,44 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
       sparkMesh.setColorAt(sparkCapacity - 1, simulated.fadedColor)
       sparkMesh.instanceColor?.setUsage(DynamicDrawUsage)
     }
-  }, [scene, simulated])
+  }, [simulated])
+
+  useLayoutEffect(() => () => disposeFleet(fleet), [fleet])
 
   useFrame(({ camera }, delta) => {
-    const drone = target.current
-    if (!drone || !pulseCores.current || !pulseHalos.current || !sparks.current
+    if (!pulseCores.current || !pulseHalos.current || !sparks.current
       || !fireLight.current || !impactLight.current) return
 
     const sim = simulated
     const controls = input.current
     if (!controls.active) return
     const dt = Math.min(delta, 0.05)
-    sim.elapsed += dt
     sim.cooldown = Math.max(0, sim.cooldown - dt)
     sim.lastFlash = Math.max(0, sim.lastFlash - dt * 3.3)
     sim.pulseFlash *= Math.exp(-dt * 28)
     sim.impactFlash *= Math.exp(-dt * 8)
-    sim.recovery = Math.max(0, sim.recovery - dt)
-
-    if (sim.hull === 0 && sim.recovery === 0) {
-      sim.hull = hullCapacity
-      drone.scale.setScalar(0.72)
-    }
-
-    const time = sim.elapsed
-    drone.position.set(
-      0.45 + Math.sin(time * 0.44) * 2.05,
-      0.46 + Math.sin(time * 0.6) * 0.42,
-      -engagementDistance + Math.sin(time * 0.32) * 1.8,
-    )
-    drone.rotation.set(
-      0.57 + Math.sin(time * 0.65) * 0.12,
-      -0.52 + Math.sin(time * 0.46) * 0.82,
-      -0.08 + Math.sin(time * 0.75) * 0.14,
-      'YXZ',
-    )
-    drone.scale.setScalar(MathUtils.damp(drone.scale.x, 1, 3.4, dt))
-    drone.updateMatrixWorld(true)
 
     camera.getWorldDirection(sim.cameraDirection)
     camera.getWorldPosition(sim.cameraPosition)
     camera.getWorldQuaternion(sim.cameraRotation)
+    updateFleet(fleet, delta, dt, sim.cameraPosition)
+    sim.end.copy(sim.cameraPosition).addScaledVector(sim.cameraDirection, scanRange)
+    traceFleet(sim.cameraPosition, sim.end, fleet, sim.hit)
+    let lockedContact = sim.hit.contact
 
     let telemetryDirty = false
     const fireHeld = controls.keys.has('Space') || controls.firePointers.size > 0
-    if (sim.cooldown === 0 && (controls.fireQueued || fireHeld)) {
+    if (fleet.stage !== 'combat') {
+      controls.fireQueued = false
+    } else if (sim.cooldown === 0 && (controls.fireQueued || fireHeld)) {
       const pulse = sim.pulses.find((candidate) => candidate.life <= 0)
       if (pulse) {
         const muzzleX = sim.shots % 2 === 0 ? -0.74 : 0.74
         sim.muzzle.set(muzzleX, -0.46, -2.35).applyQuaternion(sim.cameraRotation).add(sim.cameraPosition)
-        const depth = sim.aim.copy(drone.position).sub(sim.cameraPosition).dot(sim.cameraDirection)
+        const aimed = lockedContact ?? closestInView(fleet, camera, sim.projected)
+        const depth = aimed
+          ? sim.aim.copy(aimed.object.position).sub(sim.cameraPosition).dot(sim.cameraDirection)
+          : 28
         sim.aim.copy(sim.cameraPosition).addScaledVector(sim.cameraDirection, depth)
         pulse.position.copy(sim.muzzle)
         pulse.direction.copy(sim.aim).sub(pulse.position).normalize()
@@ -312,66 +305,75 @@ export function Combat({ input, onTelemetry, onShot, onImpact }: CombatProps) {
       pulse.position.addScaledVector(pulse.direction, step)
       pulse.distance += step
 
-      const collision = sim.hull > 0
-        ? traceTarget(sim.previous, pulse.position, drone, sim) : -1
-      if (collision < 0) continue
+      traceFleet(sim.previous, pulse.position, fleet, sim.hit)
+      const { contact, fraction } = sim.hit
+      if (!contact) continue
 
       pulse.life = 0
-      sim.hull -= 1
       sim.hits += 1
       sim.lastFlash = 1
-      const destroyed = sim.hull === 0
+      const destroyed = hitContact(fleet, contact)
+      sim.hitDestroyed = destroyed
       sim.impactFlash = destroyed ? 5 : 2
-      sim.previous.lerp(pulse.position, collision)
+      sim.previous.lerp(pulse.position, fraction)
       impactLight.current.position.copy(sim.previous)
       emitSparks(sim, sim.previous, destroyed)
       if (destroyed) {
         sim.destroyed += 1
-        sim.recovery = 2.85
+        if (lockedContact === contact) {
+          traceFleet(sim.cameraPosition, sim.end, fleet, sim.hit)
+          lockedContact = sim.hit.contact
+        }
       }
       telemetryDirty = true
       onImpact?.(destroyed)
     }
 
-    drone.visible = sim.hull > 0
     fireLight.current.intensity = sim.pulseFlash * 14
     impactLight.current.intensity = sim.impactFlash * 18
     updatePulseMeshes(sim, pulseCores.current, pulseHalos.current)
     updateSparkMesh(sim, sparks.current, dt)
 
-    const contact = sim.hull > 0
-    sim.end.copy(sim.cameraPosition).addScaledVector(sim.cameraDirection, 130)
-    const locked = contact && traceTarget(sim.cameraPosition, sim.end, drone, sim) >= 0
+    const locked = lockedContact !== null
     sim.telemetryClock += dt
-    if (sim.telemetryClock > 0.1 || telemetryDirty || locked !== sim.lastLocked) {
+    if (sim.telemetryClock > 0.1 || telemetryDirty || locked !== sim.lastLocked
+      || fleet.stage !== sim.lastStage || fleet.launched !== sim.lastLaunched) {
       sim.telemetryClock = 0
       sim.lastLocked = locked
-      sim.projected.copy(drone.position).project(camera)
+      sim.lastStage = fleet.stage
+      sim.lastLaunched = fleet.launched
+      const target = fleet.stage === 'combat' ? lockedContact ?? closestInView(fleet, camera, sim.projected) : null
+      if (target) sim.projected.copy(target.object.position).project(camera)
       onTelemetry({
-        range: contact ? Math.round(sim.cameraPosition.distanceTo(drone.position)) : 0,
+        range: target ? Math.round(sim.cameraPosition.distanceTo(target.object.position)) : 0,
         locked,
         shots: sim.shots,
         hits: sim.hits,
         destroyed: sim.destroyed,
-        contact,
-        integrity: sim.hull / hullCapacity,
+        contact: target !== null,
+        integrity: target ? target.hull / hullCapacity : 0,
         cooldown: sim.cooldown / cooldownSeconds,
         hitFlash: sim.lastFlash,
         bearing: MathUtils.radToDeg(-camera.rotation.y),
         pitch: MathUtils.radToDeg(camera.rotation.x),
         targetX: sim.projected.x,
         targetY: sim.projected.y,
-        targetVisible: contact && Math.abs(sim.projected.x) < 1 && Math.abs(sim.projected.y) < 1
+        targetVisible: target !== null && Math.abs(sim.projected.x) < 1 && Math.abs(sim.projected.y) < 1
           && sim.projected.z >= -1 && sim.projected.z <= 1,
+        stage: fleet.stage,
+        wave: fleet.wave,
+        waveSize: fleet.waveSize,
+        launched: fleet.launched,
+        remaining: fleet.remaining,
+        targetKind: target?.variant ?? null,
+        hitDestroyed: sim.hitDestroyed,
       })
     }
   })
 
   return (
     <>
-      <group ref={target} position={[0.45, 0.46, -engagementDistance]}>
-        <primitive object={scene} />
-      </group>
+      <primitive object={fleet.group} />
       <instancedMesh ref={pulseCores} args={[undefined, undefined, pulseCapacity]} frustumCulled={false}>
         <cylinderGeometry args={[0.7, 1, 1, 7]} />
         <meshBasicMaterial color={pulseColor} toneMapped={false} />

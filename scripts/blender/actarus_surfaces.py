@@ -59,7 +59,7 @@ def pack_finish(name, roughness, normal, color):
 
 def woven_textile():
     rng = np.random.default_rng(4110)
-    u, v = coordinates(176)
+    u, v = coordinates(256)
     tension = periodic_noise(rng, u, v, 16, 13)
     twist = periodic_noise(rng, u, v, 12, 16)
     warp_x = u * 10 + tension * 0.071
@@ -77,9 +77,10 @@ def woven_textile():
     weft_plies = np.cos(2 * np.pi * (weft_center * 3.8 - u * 12 + 0.26 * twist)) * weft
     fibers = 0.50 * (warp_plies + weft_plies)
     yarn = np.maximum(warp, weft)
-    weave = yarn + 0.074 * fibers
-    roughness = 0.765 + 0.071 * (0.67 - yarn) - 0.029 * fibers + 0.016 * tension
-    normal = normal_from_height(weave, 1.10, along_u=0.85)
+    filament = np.cos(2 * np.pi * (warp_center * 8.5 + v * 20 + 0.29 * tension)) * warp
+    weave = yarn + 0.089 * fibers + 0.032 * filament
+    roughness = 0.748 + 0.105 * (0.67 - yarn) - 0.032 * fibers - 0.013 * filament + 0.022 * tension
+    normal = normal_from_height(weave, 1.52, along_u=0.91)
 
     yarn_dye = periodic_noise(rng, u, v, 19, 16)
     loose_fibers = periodic_noise(rng, u, v, 73, 71)
@@ -127,31 +128,38 @@ def dyed_leather():
 
 def shell_resin():
     rng = np.random.default_rng(103)
-    u, v = coordinates(112)
-    grain = periodic_noise(rng, u, v, 41, 46)
-    stipple = periodic_noise(rng, u, v, 29, 27)
-    mold = periodic_noise(rng, u, v, 12, 13)
+    u, v = coordinates(256)
+    warp = u * 18
+    weft = v * 18
+    warp_center = warp - np.floor(warp + 0.5)
+    weft_center = weft - np.floor(weft + 0.5)
+    twill = ((np.floor(warp + 0.5) - np.floor(weft + 0.5)) % 4) < 2
+    cross = np.where(twill, warp_center, weft_center)
+    plies = np.cos(2 * np.pi * cross * 3.2) * np.exp(-(cross / 0.40)**2)
+    mold = periodic_noise(rng, u, v, 8, 9)
+    resin_grain = periodic_noise(rng, u, v, 83, 91)
     return pack_finish(
-        "Actarus molded graphite composite",
-        0.51 + 0.022 * grain + 0.019 * stipple + 0.013 * mold,
-        normal_from_height(0.24 * grain + 0.39 * stipple + 0.12 * mold, 0.43),
-        tinted_map((0.146, 0.157, 0.181), 0.010 * stipple + 0.008 * mold + 0.003 * grain),
+        "Actarus resin-coated carbon twill",
+        0.467 - 0.034 * plies + 0.069 * mold + 0.021 * resin_grain,
+        normal_from_height(0.33 * plies + 0.14 * resin_grain + 0.12 * mold, 0.68),
+        tinted_map((0.146, 0.157, 0.181), 0.015 * plies + 0.009 * mold + 0.004 * resin_grain),
     )
 
 
 def brushed_alloy(name, rgb, roughness, seed):
     rng = np.random.default_rng(seed)
-    u, v = coordinates(140)
-    # Directional strokes remain high-frequency and low-contrast at game scale.
-    passes = periodic_noise(rng, u, v, 5, 58)
-    grain = periodic_noise(rng, u, v, 15, 73)
-    coat = periodic_noise(rng, u, v, 17, 21)
-    brushing = 0.52 * passes + 0.34 * grain + 0.14 * coat
+    u, v = coordinates(320)
+    passes = periodic_noise(rng, u, v, 13, 114)
+    grain = periodic_noise(rng, u, v, 87, 91)
+    coat = periodic_noise(rng, u, v, 9, 12)
+    contact = periodic_noise(rng, u, v, 29, 37)
+    polished = np.maximum(0, passes - 0.54) * np.maximum(0, contact + 0.26)
+    brushing = 0.44 * passes + 0.31 * grain
     return pack_finish(
         name,
-        roughness + 0.018 * coat + 0.024 * brushing,
-        normal_from_height(brushing, 0.27, along_u=0.56),
-        tinted_map(rgb, 0.008 * coat + 0.008 * brushing),
+        roughness + 0.087 * coat + 0.080 * brushing - 0.105 * polished,
+        normal_from_height(brushing - 0.39 * polished, 0.63, along_u=0.72),
+        tinted_map(rgb, 0.024 * coat + 0.017 * brushing + 0.034 * polished),
     )
 
 
