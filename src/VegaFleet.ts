@@ -375,8 +375,9 @@ export function updateFleet(fleet: VegaFleet, delta: number, dt: number, camera:
   fleet.plumes.instanceMatrix.needsUpdate = true
 }
 
-export function hitContact(fleet: VegaFleet, contact: VegaContact) {
-  contact.hull -= 1
+export function hitContact(fleet: VegaFleet, contact: VegaContact, damage = 1) {
+  if (contact.hull <= 0) return false
+  contact.hull = Math.max(0, contact.hull - damage)
   contact.object.userData.hull = contact.hull
   if (contact.hull > 0) return false
 

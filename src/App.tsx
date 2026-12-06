@@ -1,21 +1,23 @@
 import { Canvas } from '@react-three/fiber'
 import {
-  ChevronRight, ChevronsUp, Crosshair, Maximize, Minimize, Radar, RotateCcw, RotateCw, Shield,
-  TriangleAlert, Volume2, VolumeX,
+  ChevronRight, ChevronsUp, Crosshair, Disc3, Maximize, Minimize, Radar, Rocket, RotateCcw, RotateCw, Shield,
+  TriangleAlert, Volume2, VolumeX, Zap,
 } from 'lucide-react'
 import {
   Component, memo, Suspense, useCallback, useEffect, useRef, useState,
   type ComponentProps, type ReactNode,
 } from 'react'
-import { initialTelemetry, type FlightTelemetry } from './Combat'
+import { initialTelemetry, lockDuration, type FlightTelemetry } from './Combat'
 import { CockpitAudio } from './audio'
 import { exteriorFieldOfView, type CockpitPhase } from './CockpitApproach'
 import { ExpandedRadar, type RadarContact } from './CockpitRadar'
 import { useFlightControls } from './flight'
 import { Scene } from './Scene'
+import { weaponIds, weaponSpecs, type SpacerWeapon } from './SpacerWeapons'
 
 const digits = (value: number, width = 2) => String(Math.round(value)).padStart(width, '0')
 const compassMarks = [-45, -30, -15, 0, 15, 30, 45]
+const weaponIcons = { disintegrator: Zap, blade: Disc3, missile: Rocket } satisfies Record<SpacerWeapon, typeof Zap>
 const fleetStages = {
   approach: { label: 'CONTATTO CAPITALE', title: 'Nave madre Vega' },
   launch: { label: 'BAIE DI LANCIO APERTE', title: 'Lancio minidischi' },
@@ -111,6 +113,44 @@ function PursuitCue({ contact }: { contact: RadarContact }) {
   )
 }
 
+interface WeaponSelectorProps {
+  selected: SpacerWeapon
+  cooldown: number
+  active: boolean
+  onSelect: (weapon: SpacerWeapon, fromPointer: boolean) => void
+}
+
+function WeaponSelector({ selected, cooldown, active, onSelect }: WeaponSelectorProps) {
+  return (
+    <div className="weapon-selector" role="group" aria-label="Armi dello Spacer" data-testid="weapon-selector"
+      onPointerDown={event => event.stopPropagation()}>
+      {weaponIds.map((weapon, index) => {
+        const label = weaponSpecs[weapon].label
+        const Icon = weaponIcons[weapon]
+        const pressed = weapon === selected
+        return (
+          <button
+            key={weapon}
+            className="weapon-selector__button"
+            type="button"
+            aria-label={label}
+            aria-keyshortcuts={`${index + 1}`}
+            aria-pressed={pressed}
+            disabled={!active}
+            data-weapon={weapon}
+            onClick={event => onSelect(weapon, event.detail > 0)}
+          >
+            <Icon size={16} aria-hidden="true" />
+            <span>{label}</span>
+            <kbd aria-hidden="true">{index + 1}</kbd>
+            {pressed && <i aria-hidden="true" style={{ scale: `${1 - cooldown} 1` }} />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; active: boolean }) {
   const flash = telemetry.hitFlash > 0
   const stage = fleetStages[telemetry.stage]
@@ -121,6 +161,8 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
   const shield = Math.round(telemetry.shield * 100)
   const selected = engaged ? telemetry.radarContacts.find(contact => contact.selected) : undefined
   const threat = telemetry.incoming === 'missile' ? 'MISSILE IN ARRIVO' : 'LASER IN ARRIVO'
+  const lockTimer = telemetry.locked && telemetry.lockRemaining > 0
+  const seconds = (Math.ceil(telemetry.lockRemaining * 10) / 10).toFixed(1).replace('.', ',')
 
   return (
     <div className="flight-hud" aria-hidden="true">
@@ -188,9 +230,20 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
         <span className="reticle__center" />
         {flash && <span className="reticle__impact" />}
       </div>
-      {active && (flash || telemetry.locked) && (
-        <div className={`shot-feedback${flash ? ' shot-feedback--hit' : ''}`}>
-          {flash ? (telemetry.hitDestroyed ? 'BERSAGLIO NEUTRALIZZATO' : 'IMPATTO CONFERMATO') : 'BERSAGLIO AGGANCIATO'}
+      {(lockTimer || (active && flash)) && (
+        <div className="aim-feedback">
+          {lockTimer && (
+            <div className="lock-feedback" data-testid="lock-countdown">
+              <span><Crosshair size={12} /> AGGANCIO AUTOMATICO</span>
+              <strong>{seconds} s</strong>
+              <i style={{ scale: `${telemetry.lockRemaining / lockDuration} 1` }} />
+            </div>
+          )}
+          {active && flash && (
+            <div className="shot-feedback">
+              {telemetry.hitDestroyed ? 'BERSAGLIO NEUTRALIZZATO' : 'IMPATTO CONFERMATO'}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -216,7 +269,7 @@ export default function App() {
   const running = active && !defeated
   const controls = useFlightControls(running)
   const onReady = useCallback(() => setReady(true), [])
-  const onShot = useCallback(() => audio.pulse(), [audio])
+  const onShot = useCallback((weapon: SpacerWeapon) => audio.pulse(weapon), [audio])
   const onImpact = useCallback((destroyed: boolean) => audio.impact(destroyed), [audio])
   const onShieldHit = useCallback((kind: 'laser' | 'missile') => audio.shieldImpact(kind), [audio])
   const onTelemetry = useCallback((next: FlightTelemetry) => {
@@ -238,6 +291,8 @@ export default function App() {
   const restartSortie = () => {
     controls.input.current.started = false
     controls.input.current.shotSequence = 0
+    controls.input.current.trackingTarget = null
+    controls.selectWeapon('disintegrator')
     radar.current = []
     setTelemetry(initialTelemetry)
     setRadarExpanded(false)
@@ -343,6 +398,10 @@ export default function App() {
         data-wave-size={telemetry.waveSize}
         data-launched={telemetry.launched}
         data-remaining={telemetry.remaining}
+        data-weapon={controls.weapon}
+        data-last-shot={telemetry.shotWeapon ?? ''}
+        data-lock-seconds={telemetry.lockRemaining}
+        data-lock-id={telemetry.lockTargetId ?? ''}
       >
         <GameView
           key={sortie}
@@ -364,9 +423,21 @@ export default function App() {
           <>
             <FlightOverlay telemetry={telemetry} active={running} />
             <span className="sr-only" role="status">{fleetStages[telemetry.stage].title}</span>
+            <span className="sr-only" role="status">{telemetry.locked ? 'Aggancio automatico' : ''}</span>
           </>
         )}
         <div className="entry-shade" ref={shade} aria-hidden="true" />
+        {phase === 'flight' && ready && !defeated && (
+          <WeaponSelector
+            selected={controls.weapon}
+            cooldown={telemetry.weapon === controls.weapon ? telemetry.cooldown : 0}
+            active={running}
+            onSelect={(weapon, fromPointer) => {
+              controls.selectWeapon(weapon)
+              if (fromPointer) frame.current?.focus({ preventScroll: true })
+            }}
+          />
+        )}
         {phase === 'flight' && ready && !defeated && (
           <div className="radar-station">
             {radarExpanded && (

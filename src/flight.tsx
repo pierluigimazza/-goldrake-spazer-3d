@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, PointerEvent, RefObject } from 'react'
 import { MathUtils, Quaternion, Vector3 } from 'three'
+import { weaponIds, type SpacerWeapon } from './SpacerWeapons'
 
 // Actarus uses these amplitudes for pose inputs, independent of flight orientation.
 export const yawLimit = 0.39
@@ -15,6 +16,8 @@ const forwardSpeed = 25
 const reverseSpeed = 13
 const strafeSpeed = 15
 const stickDeadzone = 0.08
+const bow = new Vector3(0, 0, -1)
+const weaponKeys = new Map(weaponIds.map((id, index) => [`Digit${index + 1}`, id]))
 const flightKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
@@ -28,6 +31,8 @@ export interface FlightInput {
   roll: number
   thrust: number
   velocity: Vector3
+  trackingTarget: Vector3 | null
+  weapon: SpacerWeapon
   stickYaw: number
   stickPitch: number
   keys: Set<string>
@@ -102,6 +107,8 @@ export function useFlightControls(active: boolean) {
     roll: 0,
     thrust: 0,
     velocity: new Vector3(),
+    trackingTarget: null,
+    weapon: 'disintegrator',
     stickYaw: 0,
     stickPitch: 0,
     keys: new Set<string>(),
@@ -114,6 +121,11 @@ export function useFlightControls(active: boolean) {
   })
   const controls = input.current
   const touch = useRef({ id: -1, x: 0, y: 0 })
+  const [weapon, setWeapon] = useState<SpacerWeapon>(controls.weapon)
+  const selectWeapon = useCallback((kind: SpacerWeapon) => {
+    input.current.weapon = kind
+    setWeapon(kind)
+  }, [])
 
   useLayoutEffect(() => {
     input.current.active = active
@@ -126,8 +138,15 @@ export function useFlightControls(active: boolean) {
 
   useEffect(() => {
     const keyDown = (event: KeyboardEvent) => {
-      if (!input.current.active || !flightKeys.has(event.code) || event.altKey || event.metaKey
+      if (!input.current.active || event.altKey || event.metaKey
         || event.ctrlKey || isTextInput(event.target)) return
+      const weapon = weaponKeys.get(event.code)
+      if (weapon) {
+        event.preventDefault()
+        selectWeapon(weapon)
+        return
+      }
+      if (!flightKeys.has(event.code)) return
       if (event.code === 'Space' && event.target instanceof Element
         && event.target.closest('button, a[href]')) return
       event.preventDefault()
@@ -158,7 +177,7 @@ export function useFlightControls(active: boolean) {
       window.removeEventListener('blur', blur)
       document.removeEventListener('visibilitychange', visibilityChanged)
     }
-  }, [])
+  }, [selectWeapon])
 
   const moveAim = useCallback((event: PointerEvent<HTMLElement>) => {
     const state = input.current
@@ -228,6 +247,8 @@ export function useFlightControls(active: boolean) {
 
   return {
     input,
+    weapon,
+    selectWeapon,
     aimBindings: {
       onPointerDown: beginAim,
       onPointerMove: moveAim,
@@ -261,12 +282,14 @@ export function FlightCamera({ input }: { input: FlightInputRef }) {
     travelRotation: new Quaternion(),
     turn: new Quaternion(),
     previousPosition: new Vector3(),
+    trackingDirection: new Vector3(),
+    trackingInverse: new Quaternion(),
   }), [])
 
   useFrame(({ camera }, delta) => {
     const controls = input.current
     const { angularVelocity, localVelocity, angularTarget, localTarget, rotationStep, travel,
-      travelRotation, turn, previousPosition } = flight
+      travelRotation, turn, previousPosition, trackingDirection, trackingInverse } = flight
     if (!controls.active) {
       angularVelocity.set(0, 0, 0)
       localVelocity.set(0, 0, 0)
@@ -277,13 +300,15 @@ export function FlightCamera({ input }: { input: FlightInputRef }) {
     const dt = Math.min(delta, flightFrameLimit)
     if (dt <= 0) return
 
-    const pitch = axis(controls.keys, 'ArrowUp', 'ArrowDown') || controls.stickPitch
-    const yaw = axis(controls.keys, 'ArrowLeft', 'ArrowRight') || controls.stickYaw
+    const tracking = controls.trackingTarget
+    const pitch = tracking ? 0 : axis(controls.keys, 'ArrowUp', 'ArrowDown') || controls.stickPitch
+    const yaw = tracking ? 0 : axis(controls.keys, 'ArrowLeft', 'ArrowRight') || controls.stickYaw
     const roll = axis(controls.keys, 'KeyE', 'KeyQ')
       || (Number(controls.rollRightPointers.size > 0) - Number(controls.rollLeftPointers.size > 0))
     const thrust = axis(controls.keys, 'KeyW', 'KeyS') || Number(controls.thrustPointers.size > 0)
     const strafe = axis(controls.keys, 'KeyD', 'KeyA')
 
+    if (tracking) angularVelocity.set(0, 0, angularVelocity.z)
     angularTarget.set(pitch * pitchSpeed, yaw * yawSpeed, -roll * rollSpeed)
     integrateDrive(angularVelocity, angularTarget, 15, dt, rotationStep)
     controls.pitch = angularVelocity.x / pitchSpeed * pitchLimit
@@ -306,6 +331,15 @@ export function FlightCamera({ input }: { input: FlightInputRef }) {
     camera.position.add(travel.applyQuaternion(travelRotation))
     if (camera.position.lengthSq() > flightRadius * flightRadius) camera.position.setLength(flightRadius)
     controls.velocity.copy(camera.position).sub(previousPosition).divideScalar(dt)
+
+    if (tracking && trackingDirection.copy(tracking).sub(camera.position).lengthSq() > 1e-10) {
+      // Transport the local axes through the look correction, preserving bank through vertical passes.
+      trackingDirection.normalize().applyQuaternion(trackingInverse.copy(camera.quaternion).invert())
+      turn.setFromUnitVectors(bow, trackingDirection)
+      camera.quaternion.multiply(turn).normalize()
+      controls.pitch = MathUtils.clamp(2 * turn.x / (dt * pitchSpeed), -1, 1) * pitchLimit
+      controls.yaw = MathUtils.clamp(2 * turn.y / (dt * yawSpeed), -1, 1) * yawLimit
+    }
     camera.updateMatrixWorld()
   }, -100)
 

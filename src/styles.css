@@ -259,7 +259,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   right: max(22px, 4%);
   display: grid;
   justify-items: end;
-  gap: 7px;
+  gap: 16px;
   pointer-events: none;
 }
 .radar-toggle {
@@ -389,21 +389,101 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .target-bracket i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
 .target-bracket i:nth-child(3) { bottom: 0; left: 0; border-top: 0; border-right: 0; }
 .target-bracket i:nth-child(4) { bottom: 0; right: 0; border-top: 0; border-left: 0; }
-.shot-feedback {
+.aim-feedback {
   position: absolute;
-  top: calc(50% + 65px);
+  top: calc(50% + 62px);
   left: 50%;
   translate: -50% 0;
-  padding: 5px 9px;
-  color: #ffe1bd;
-  border: 1px solid #dda57680;
-  background: #1c131bdc;
-  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
   white-space: nowrap;
-  font: 500 10px var(--mono);
-  letter-spacing: .13em;
 }
-.shot-feedback--hit { color: #ffae95; border-color: #ff9b7c8f; }
+.lock-feedback, .shot-feedback {
+  padding: 5px 9px;
+  border: 1px solid #dda57680;
+  font: 500 10px var(--mono);
+  letter-spacing: .1em;
+}
+.lock-feedback {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  padding-bottom: 8px;
+  color: #ffe5bc;
+  background: #1c171ce8;
+}
+.lock-feedback span { display: flex; align-items: center; gap: 6px; }
+.lock-feedback strong { font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.lock-feedback i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: #ffd7a1;
+  box-shadow: 0 0 7px #ffc16670;
+  transform-origin: left center;
+  transition: scale 90ms linear;
+}
+.shot-feedback { color: #ffae95; border-color: #ff9b7c8f; background: #27141be8; text-align: center; }
+
+.weapon-selector {
+  position: absolute;
+  bottom: max(16px, 3.8%);
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(390px, calc(100% - 22px));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #577080c2;
+  border-radius: 5px;
+  background: #080f19ed;
+  box-shadow: 0 2px 18px #07091470;
+}
+.weapon-selector__button {
+  --weapon-accent: #99e2ff;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  place-items: center;
+  justify-content: center;
+  gap: 3px 6px;
+  min-width: 0;
+  min-height: 43px;
+  padding: 4px 2px 6px;
+  color: #bdc9d7;
+  background: #121b29;
+  border: 1px solid #395261;
+  border-radius: 2px;
+  white-space: nowrap;
+  font: 600 14px/1 var(--condensed);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  touch-action: none;
+  cursor: pointer;
+}
+.weapon-selector__button[data-weapon="blade"] { --weapon-accent: #ff9d86; }
+.weapon-selector__button[data-weapon="missile"] { --weapon-accent: #ffe1a0; }
+.weapon-selector__button > svg { grid-area: 1 / 1; color: var(--weapon-accent); }
+.weapon-selector__button > span { grid-area: 2 / 1 / 3 / -1; }
+.weapon-selector__button kbd { grid-area: 1 / 2; color: #a7b3c5; font: 500 10px var(--mono); }
+.weapon-selector__button[aria-pressed="true"] {
+  color: #f3f5fa;
+  border-color: var(--weapon-accent);
+  background: #233346;
+}
+.weapon-selector__button:not(:disabled):hover { background: #293d51; }
+.weapon-selector__button:disabled { opacity: .7; cursor: default; }
+.weapon-selector__button i {
+  position: absolute;
+  inset: auto 3px 1px;
+  height: 2px;
+  background: var(--weapon-accent);
+  transform-origin: left center;
+}
 
 .loading, .scene-fallback {
   position: absolute;
@@ -522,6 +602,9 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
     cursor: pointer;
   }
   .touch-fire:active { background: #9c3e32; }
+  .weapon-selector { bottom: max(21px, 5%); width: min(390px, calc(100% - 428px)); }
+  .weapon-selector__button { grid-template-columns: 1fr; min-height: 48px; font-size: clamp(11px, 1.4vw, 14px); }
+  .weapon-selector__button kbd { display: none; }
   .touch-flight-controls {
     display: flex;
     align-items: center;
@@ -581,6 +664,11 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .hud-title, .hud-sub { font-size: 8px; }
 }
 
+@media (pointer: coarse) and (max-width: 760px) and (orientation: landscape) {
+  .weapon-selector { bottom: 70px; width: min(340px, calc(100% - 32px)); }
+  .expanded-radar { width: min(216px, 33vw); translate: 70px -59px; }
+}
+
 @media (max-height: 540px) and (orientation: landscape) {
   .game-shell { --chrome-padding: 13px; grid-template-rows: 48px minmax(0, 1fr) 46px; }
   .identity h1 { font-size: 26px; }
@@ -594,8 +682,10 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .touch-flight-controls { bottom: 13px; }
   .touch-flight-controls button { width: 46px; height: 46px; }
   .touch-flight-controls .touch-thrust { width: 54px; height: 51px; }
+  .aim-feedback { top: auto; bottom: calc(50% + 42px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .loading i { animation: none; }
+  .lock-feedback i { transition: none; }
 }

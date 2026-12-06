@@ -1,3 +1,5 @@
+import type { SpacerWeapon } from './SpacerWeapons'
+
 export class CockpitAudio {
   private context?: AudioContext
   enabled = false
@@ -13,9 +15,21 @@ export class CockpitAudio {
     }
   }
 
-  pulse() {
-    this.tone('triangle', 370, 75, 0.18, 0.12)
-    this.tone('sine', 129, 38, 0.22, 0.13)
+  pulse(kind: SpacerWeapon) {
+    switch (kind) {
+      case 'blade':
+        this.tone('sawtooth', 178, 490, 0.22, 0.057)
+        this.tone('triangle', 660, 322, 0.34, 0.095)
+        break
+      case 'missile':
+        this.tone('triangle', 93, 52, 0.43, 0.14)
+        this.tone('sawtooth', 212, 78, 0.29, 0.047)
+        break
+      case 'disintegrator':
+        this.tone('triangle', 370, 75, 0.18, 0.12)
+        this.tone('sine', 129, 38, 0.22, 0.13)
+        break
+    }
   }
 
   shieldImpact(kind: 'laser' | 'missile') {
