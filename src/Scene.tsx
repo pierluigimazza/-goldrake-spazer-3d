@@ -1,13 +1,14 @@
 import { useGLTF } from '@react-three/drei'
-import { createPortal, useThree } from '@react-three/fiber'
+import { createPortal, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, FXAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
-import { Group, Mesh, PMREMGenerator } from 'three'
+import { Group, Mesh, Object3D, PMREMGenerator, type DirectionalLight } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Actarus } from './Actarus'
 import { Combat } from './Combat'
 import { CockpitApproach, type CockpitPhase } from './CockpitApproach'
+import { CockpitRadar, type RadarFeed } from './CockpitRadar'
 import { FlightCamera, type FlightInputRef } from './flight'
 import { Space, SUN_DIRECTION } from './Space'
 import { configureWindscreen } from './windscreen'
@@ -19,6 +20,7 @@ interface EntryProps {
   phase: CockpitPhase
   shade: RefObject<HTMLDivElement | null>
   onEntered: () => void
+  radar: RadarFeed
 }
 
 function Reflections() {
@@ -42,7 +44,41 @@ function Reflections() {
   return null
 }
 
-function Cockpit({ input, phase, shade, onEntered }: EntryProps & { input: FlightInputRef }) {
+function Sunlight() {
+  const light = useRef<DirectionalLight>(null)
+  const target = useMemo(() => new Object3D(), [])
+
+  useFrame(({ camera }) => {
+    if (!light.current) return
+    // Keep the shadow volume centered on the Spacer without changing the sun direction.
+    camera.getWorldPosition(target.position)
+    light.current.position.copy(target.position).addScaledVector(SUN_DIRECTION, 15)
+  }, -70)
+
+  return (
+    <>
+      <primitive object={target} />
+      <directionalLight
+        ref={light}
+        target={target}
+        color="#ffd5ca"
+        intensity={2.0}
+        castShadow
+        shadow-mapSize={[512, 512]}
+        shadow-camera-left={-6}
+        shadow-camera-right={6}
+        shadow-camera-top={6}
+        shadow-camera-bottom={-6}
+        shadow-camera-near={1}
+        shadow-camera-far={47}
+        shadow-normalBias={0.018}
+        shadow-bias={-0.00015}
+      />
+    </>
+  )
+}
+
+function Cockpit({ input, phase, shade, onEntered, radar }: EntryProps & { input: FlightInputRef }) {
   const [{ scene: source }, { scene: podSource }] = useGLTF(cockpitPaths)
   const { camera, scene } = useThree()
   const assembly = useRef<Group>(null)
@@ -89,7 +125,10 @@ function Cockpit({ input, phase, shade, onEntered }: EntryProps & { input: Fligh
     <>
       <group ref={assembly}>
         <group ref={exteriorOnly}><primitive object={back} /></group>
-        <group ref={interiorOnly} visible={false}><primitive object={model} /></group>
+        <group ref={interiorOnly} visible={false}>
+          <primitive object={model} />
+          <CockpitRadar cockpit={model} feed={radar} />
+        </group>
         <primitive object={base} />
         <Actarus input={input} />
         <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.2} color="#dbe4ff" />
@@ -111,7 +150,7 @@ function Cockpit({ input, phase, shade, onEntered }: EntryProps & { input: Fligh
 
 type SceneProps = ComponentProps<typeof Combat> & EntryProps & { onReady: () => void }
 
-export function Scene({ onReady, phase, shade, onEntered, ...combat }: SceneProps) {
+export function Scene({ onReady, phase, shade, onEntered, radar, ...combat }: SceneProps) {
   const { gl } = useThree()
   const hdr = gl.extensions.has('EXT_color_buffer_float')
 
@@ -125,24 +164,10 @@ export function Scene({ onReady, phase, shade, onEntered, ...combat }: SceneProp
       {phase === 'flight' && <FlightCamera input={combat.input} />}
       {hdr && <Reflections />}
       <hemisphereLight args={['#a4bfed', '#32213c', 0.42]} />
-      <directionalLight
-        position={SUN_DIRECTION.clone().multiplyScalar(15)}
-        color="#ffd5ca"
-        intensity={2.0}
-        castShadow
-        shadow-mapSize={[512, 512]}
-        shadow-camera-left={-6}
-        shadow-camera-right={6}
-        shadow-camera-top={6}
-        shadow-camera-bottom={-6}
-        shadow-camera-near={1}
-        shadow-camera-far={47}
-        shadow-normalBias={0.018}
-        shadow-bias={-0.00015}
-      />
+      <Sunlight />
       <Space />
       <group visible={phase === 'flight'}><Combat {...combat} /></group>
-      <Cockpit input={combat.input} phase={phase} shade={shade} onEntered={onEntered} />
+      <Cockpit input={combat.input} phase={phase} shade={shade} onEntered={onEntered} radar={radar} />
       {hdr && (
         <EffectComposer multisampling={0} enableNormalPass={false}>
           <Bloom mipmapBlur levels={5} intensity={0.46} luminanceThreshold={1.04} luminanceSmoothing={0.32} />

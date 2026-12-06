@@ -1,6 +1,6 @@
 # SPACER — Intercettazione Vega
 
-Simulatore spaziale 3D dalla cabina dello Spacer. La nave madre di Vega lancia ondate miste di 10–15 minidischi da due baie. Osserva il lancio, attendi che la flotta si schieri e intercetta entrambe le versioni. Tre impatti neutralizzano un minidisco. La nave madre lancia una nuova ondata quando la precedente è stata abbattuta.
+Simulatore spaziale 3D dalla cabina dello Spacer, con virate, looping e rollii a 360° sugli assi della nave. Vega lancia ondate miste di 10–15 minidischi da due baie. Attendi che la flotta si schieri e intercetta entrambe le varianti. Tre impatti neutralizzano un minidisco. La nave madre lancia una nuova ondata quando la precedente è stata abbattuta.
 
 ## Avvio
 
@@ -11,9 +11,9 @@ npm ci
 npm run dev
 ```
 
-Apri [localhost:3000](http://localhost:3000/) e attendi **Sistemi online**. Il gioco presenta il modulo di pilotaggio dall’esterno. Seleziona **Entra in cabina** per avvicinarti alla postazione e assistere al lancio. Il display a destra mostra i mezzi usciti dalle baie e, dopo lo schieramento, quelli ancora attivi. Se hai attivato la riduzione del movimento nel sistema, la visuale passa subito alla posizione di volo.
+Apri [localhost:3000](http://localhost:3000/) e attendi **Sistemi online**. Il gioco presenta il modulo di pilotaggio dall’esterno. Seleziona **Entra in cabina** per avvicinarti alla postazione e assistere al lancio. Se hai attivato la riduzione del movimento nel sistema, la visuale passa subito alla posizione di volo.
 
-Per eseguire in locale la build di produzione:
+Questi comandi avviano in locale la build di produzione.
 
 ```sh
 npm run build
@@ -26,14 +26,21 @@ L’anteprima usa la porta 3000. Chiudi il server di sviluppo prima di avviarla.
 
 | Input | Comando |
 | --- | --- |
-| Mouse | Orienta la mira nel cockpit |
+| Mouse | Sposta il puntatore dal centro per virare. Riportalo al centro per mantenere l’orientamento raggiunto. |
 | Clic sinistro o Spazio | Spara durante l’ingaggio, anche tenendo premuto |
-| W/S e A/D | Avanza, arretra e trasla lateralmente |
-| Frecce | Orienta la mira da tastiera |
-| Esc o **Pausa** | Sospendi l’addestramento, poi seleziona **Riprendi** per continuare |
-| iPad in orizzontale | Trascina nella finestratura per mirare e premi **Spara**. I due gesti funzionano anche insieme. |
+| W/S e A/D | Avanza, arretra e trasla sugli assi della nave, anche a testa in giù |
+| Frecce su/giù e sinistra/destra | Controlla beccheggio e imbardata |
+| Q/E | Rollio a sinistra/destra |
+| Esc o **Pausa** | Sospendi l’addestramento. Seleziona **Riprendi** per continuare oppure usa il pulsante di riavvio per iniziare una nuova sortita. |
+| iPad in orizzontale | Trascina nella finestratura e tieni premuti i pulsanti di rollio, spinta e fuoco, anche contemporaneamente. |
 
 L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degli impatti.
+
+## Radar e ingaggio
+
+Il radar della console destra mostra i contatti rispetto allo Spacer, a prua o a poppa. I tratti verticali indicano quali minidischi sono sopra o sotto. Il pulsante **Radar** ingrandisce la mappa. Il mirino indica la direzione del contatto selezionato quando esce dall’inquadratura.
+
+I minidischi eseguono rollii e passaggi su tutti gli assi. La variante **Classico** spara raffiche laser rosse e la variante **Serpente** lancia missili guidati color ambra. Gli avvisi indicano l’arma in arrivo e la sua direzione. Gli scudi si ricaricano dopo alcuni secondi senza impatti. Se si esauriscono, seleziona **Nuova sortita** per ripartire.
 
 ## Scena e asset 3D
 
@@ -65,7 +72,7 @@ python scripts/art/build_space_textures.py
 
 ## Screenshot
 
-Catture della build di produzione in WebKit a 1440 × 900.
+Catture del gioco nel browser, anche in modalità touch su iPad emulato.
 
 ![Modulo di pilotaggio prima dell’ingresso in cabina](docs/screenshot/modulo-pilotaggio.png)
 
@@ -74,6 +81,10 @@ Catture della build di produzione in WebKit a 1440 × 900.
 ![La nave madre Vega durante il lancio dalle baie](docs/screenshot/lancio-vega.png)
 
 ![Formazione mista di minidischi prima dell’ingaggio](docs/screenshot/formazione-vega.png)
+
+![Radar della consolle ingrandito, con minidischi dispersi e avviso laser](docs/screenshot/radar-vega.png)
+
+![Volo rovesciato durante un rollio con spinta e fuoco simultanei su iPad emulato](docs/screenshot/volo-invertito.png)
 
 ![Aggancio e impatto sul minidisco di Vega](docs/screenshot/combattimento.png)
 

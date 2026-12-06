@@ -175,9 +175,9 @@ export function Actarus({ input }: { input: FlightInputRef }) {
     state.time += dt
 
     const slide = axis(controls.keys, 'KeyD', 'KeyA')
-    const thrust = axis(controls.keys, 'KeyW', 'KeyS')
+    const thrust = controls.thrust
     const heading = -controls.yaw / yawLimit
-    const steer = MathUtils.clamp(heading * 0.92 + slide * 0.63, -1, 1)
+    const steer = MathUtils.clamp(heading * 0.92 + slide * 0.63 + controls.roll * 0.50, -1, 1)
     const climb = MathUtils.clamp(controls.pitch / pitchLimit * 0.81 + thrust * 0.68, -1, 1)
     const breath = Math.sin(state.time * 1.65)
     const push = -climb * leverLimit

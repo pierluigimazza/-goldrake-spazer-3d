@@ -18,6 +18,11 @@ export class CockpitAudio {
     this.tone('sine', 129, 38, 0.22, 0.13)
   }
 
+  shieldImpact(kind: 'laser' | 'missile') {
+    this.tone('triangle', kind === 'missile' ? 124 : 225, 47, 0.21, 0.22)
+    this.tone('sine', 560, 178, 0.16, 0.1)
+  }
+
   impact(destroyed: boolean) {
     const duration = destroyed ? 0.53 : 0.21
     this.tone('sine', destroyed ? 102 : 159, 32, duration, 0.23)

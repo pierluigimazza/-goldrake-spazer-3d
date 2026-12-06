@@ -1,12 +1,22 @@
 import { useFrame } from '@react-three/fiber'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { MouseEvent, PointerEvent, RefObject } from 'react'
-import { MathUtils } from 'three'
+import { MathUtils, Quaternion, Vector3 } from 'three'
 
+// Actarus uses these amplitudes for pose inputs, independent of flight orientation.
 export const yawLimit = 0.39
 export const pitchLimit = 0.265
+export const flightRadius = 108
+const flightFrameLimit = 0.15
+const pitchSpeed = MathUtils.degToRad(95)
+const yawSpeed = MathUtils.degToRad(83)
+const rollSpeed = MathUtils.degToRad(140)
+const forwardSpeed = 25
+const reverseSpeed = 13
+const strafeSpeed = 15
+const stickDeadzone = 0.08
 const flightKeys = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
 ])
 
@@ -15,8 +25,16 @@ export interface FlightInput {
   started: boolean
   yaw: number
   pitch: number
+  roll: number
+  thrust: number
+  velocity: Vector3
+  stickYaw: number
+  stickPitch: number
   keys: Set<string>
   firePointers: Set<number>
+  rollLeftPointers: Set<number>
+  rollRightPointers: Set<number>
+  thrustPointers: Set<number>
   fireQueued: boolean
   shotSequence: number
 }
@@ -24,14 +42,55 @@ export interface FlightInput {
 export type FlightInputRef = RefObject<FlightInput>
 
 function isTextInput(target: EventTarget | null) {
-  return target instanceof HTMLElement
+  return target instanceof Element
     && target.closest('input, textarea, select, [contenteditable="true"]') !== null
 }
 
+function clearStick(input: FlightInput) {
+  input.stickYaw = 0
+  input.stickPitch = 0
+}
+
 function clearInput(input: FlightInput) {
+  clearStick(input)
+  input.yaw = 0
+  input.pitch = 0
+  input.roll = 0
+  input.thrust = 0
+  input.velocity.set(0, 0, 0)
   input.keys.clear()
   input.firePointers.clear()
+  input.rollLeftPointers.clear()
+  input.rollRightPointers.clear()
+  input.thrustPointers.clear()
   input.fireQueued = false
+}
+
+function stickCurve(value: number) {
+  const magnitude = MathUtils.clamp((Math.abs(value) - stickDeadzone) / (1 - stickDeadzone), 0, 1)
+  return Math.sign(value) * magnitude * (0.44 + 0.56 * magnitude * magnitude)
+}
+
+function holdButton(input: FlightInput, pointers: Set<number>, onPress?: () => void) {
+  const begin = (event: PointerEvent<HTMLElement>) => {
+    event.stopPropagation()
+    if (!input.active || event.button !== 0) return
+    pointers.add(event.pointerId)
+    event.currentTarget.setPointerCapture(event.pointerId)
+    onPress?.()
+  }
+  const end = (event: PointerEvent<HTMLElement>) => {
+    event.stopPropagation()
+    pointers.delete(event.pointerId)
+  }
+
+  return {
+    onPointerDown: begin,
+    onPointerMove: (event: PointerEvent<HTMLElement>) => event.stopPropagation(),
+    onPointerUp: end,
+    onPointerCancel: end,
+    onLostPointerCapture: end,
+  }
 }
 
 export function useFlightControls(active: boolean) {
@@ -40,14 +99,23 @@ export function useFlightControls(active: boolean) {
     started: active,
     yaw: 0,
     pitch: 0,
-    keys: new Set(),
-    firePointers: new Set(),
+    roll: 0,
+    thrust: 0,
+    velocity: new Vector3(),
+    stickYaw: 0,
+    stickPitch: 0,
+    keys: new Set<string>(),
+    firePointers: new Set<number>(),
+    rollLeftPointers: new Set<number>(),
+    rollRightPointers: new Set<number>(),
+    thrustPointers: new Set<number>(),
     fireQueued: false,
     shotSequence: 0,
   })
+  const controls = input.current
   const touch = useRef({ id: -1, x: 0, y: 0 })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     input.current.active = active
     input.current.started ||= active
     if (!active) {
@@ -60,7 +128,7 @@ export function useFlightControls(active: boolean) {
     const keyDown = (event: KeyboardEvent) => {
       if (!input.current.active || !flightKeys.has(event.code) || event.altKey || event.metaKey
         || event.ctrlKey || isTextInput(event.target)) return
-      if (event.code === 'Space' && event.target instanceof HTMLElement
+      if (event.code === 'Space' && event.target instanceof Element
         && event.target.closest('button, a[href]')) return
       event.preventDefault()
       input.current.keys.add(event.code)
@@ -93,87 +161,82 @@ export function useFlightControls(active: boolean) {
   }, [])
 
   const moveAim = useCallback((event: PointerEvent<HTMLElement>) => {
-    if (!input.current.active) return
+    const state = input.current
+    if (!state.active) return
+    if (event.pointerType === 'mouse' && event.target instanceof Element
+      && event.target.closest('button, a[href], input, select')) {
+      clearStick(state)
+      return
+    }
     const bounds = event.currentTarget.getBoundingClientRect()
     if (touch.current.id === event.pointerId) {
-      const rate = 1.65 / Math.max(360, Math.min(bounds.width, bounds.height))
-      input.current.yaw = MathUtils.clamp(
-        input.current.yaw - (event.clientX - touch.current.x) * rate, -yawLimit, yawLimit,
-      )
-      input.current.pitch = MathUtils.clamp(
-        input.current.pitch + (touch.current.y - event.clientY) * rate, -pitchLimit, pitchLimit,
-      )
-      touch.current.x = event.clientX
-      touch.current.y = event.clientY
-    } else if (event.pointerType === 'mouse') {
-      const x = MathUtils.clamp((event.clientX - bounds.left) / bounds.width * 2 - 1, -1, 1)
-      const y = MathUtils.clamp((event.clientY - bounds.top) / bounds.height * 2 - 1, -1, 1)
-      input.current.yaw = -x * yawLimit
-      input.current.pitch = -y * pitchLimit
+      const travel = MathUtils.clamp(Math.min(bounds.width, bounds.height) * 0.21, 72, 132)
+      state.stickYaw = -stickCurve((event.clientX - touch.current.x) / travel)
+      state.stickPitch = -stickCurve((event.clientY - touch.current.y) / travel)
+    } else if (event.pointerType === 'mouse' && touch.current.id === -1) {
+      const x = (event.clientX - bounds.left) / Math.max(1, bounds.width) * 2 - 1
+      const y = (event.clientY - bounds.top) / Math.max(1, bounds.height) * 2 - 1
+      state.stickYaw = -stickCurve(x)
+      state.stickPitch = -stickCurve(y)
     }
   }, [])
 
   const beginAim = useCallback((event: PointerEvent<HTMLElement>) => {
-    if (!input.current.active || event.button !== 0) return
-    if (event.target instanceof HTMLElement
+    const state = input.current
+    if (!state.active || event.button !== 0) return
+    if (event.target instanceof Element
       && event.target.closest('button, a[href], input, select')) return
     if (event.pointerType !== 'mouse') {
       if (touch.current.id !== -1) return
       touch.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+      clearStick(state)
     } else {
       moveAim(event)
-      input.current.firePointers.add(event.pointerId)
-      input.current.fireQueued = true
+      state.firePointers.add(event.pointerId)
+      state.fireQueued = true
     }
     event.currentTarget.setPointerCapture(event.pointerId)
   }, [moveAim])
 
   const endAim = useCallback((event: PointerEvent<HTMLElement>) => {
-    if (touch.current.id === event.pointerId) touch.current.id = -1
-    input.current.firePointers.delete(event.pointerId)
-  }, [])
-
-  const beginFire = useCallback((event: PointerEvent<HTMLElement>) => {
-    event.stopPropagation()
-    if (!input.current.active || event.button !== 0) return
-    input.current.firePointers.add(event.pointerId)
-    input.current.fireQueued = true
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }, [])
-
-  const endFire = useCallback((event: PointerEvent<HTMLElement>) => {
-    event.stopPropagation()
-    input.current.firePointers.delete(event.pointerId)
-  }, [])
-
-  const moveFire = useCallback((event: PointerEvent<HTMLElement>) => {
-    if (input.current.firePointers.has(event.pointerId) && event.pointerType !== 'mouse') {
-      event.stopPropagation()
+    if (touch.current.id === event.pointerId) {
+      touch.current.id = -1
+      clearStick(input.current)
     }
+    input.current.firePointers.delete(event.pointerId)
   }, [])
 
-  const clickFire = useCallback((event: MouseEvent<HTMLElement>) => {
-    event.stopPropagation()
-    if (input.current.active && event.detail === 0) input.current.fireQueued = true
+  const leaveAim = useCallback((event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType === 'mouse' && touch.current.id === -1) clearStick(input.current)
   }, [])
+
+  const buttons = useMemo(() => {
+    const fire = holdButton(controls, controls.firePointers, () => { controls.fireQueued = true })
+    return {
+      fireBindings: {
+        ...fire,
+        onClick: (event: MouseEvent<HTMLElement>) => {
+          event.stopPropagation()
+          if (controls.active && event.detail === 0) controls.fireQueued = true
+        },
+      },
+      rollLeftBindings: holdButton(controls, controls.rollLeftPointers),
+      rollRightBindings: holdButton(controls, controls.rollRightPointers),
+      thrustBindings: holdButton(controls, controls.thrustPointers),
+    }
+  }, [controls])
 
   return {
     input,
     aimBindings: {
       onPointerDown: beginAim,
       onPointerMove: moveAim,
+      onPointerLeave: leaveAim,
       onPointerUp: endAim,
       onPointerCancel: endAim,
       onLostPointerCapture: endAim,
     },
-    fireBindings: {
-      onPointerDown: beginFire,
-      onPointerMove: moveFire,
-      onPointerUp: endFire,
-      onPointerCancel: endFire,
-      onLostPointerCapture: endFire,
-      onClick: clickFire,
-    },
+    ...buttons,
   }
 }
 
@@ -181,33 +244,68 @@ export function axis(keys: Set<string>, positive: string, negative: string) {
   return Number(keys.has(positive)) - Number(keys.has(negative))
 }
 
+function integrateDrive(velocity: Vector3, target: Vector3, response: number, dt: number, step: Vector3) {
+  const blend = -Math.expm1(-response * dt)
+  step.copy(velocity).sub(target).multiplyScalar(blend / response).addScaledVector(target, dt)
+  velocity.lerp(target, blend)
+}
+
 export function FlightCamera({ input }: { input: FlightInputRef }) {
-  const flight = useRef({ x: 0, z: 0, roll: 0, yaw: 0, pitch: 0, time: 0 })
+  const flight = useMemo(() => ({
+    angularVelocity: new Vector3(),
+    angularTarget: new Vector3(),
+    rotationStep: new Vector3(),
+    localVelocity: new Vector3(),
+    localTarget: new Vector3(),
+    travel: new Vector3(),
+    travelRotation: new Quaternion(),
+    turn: new Quaternion(),
+    previousPosition: new Vector3(),
+  }), [])
 
   useFrame(({ camera }, delta) => {
-    const state = flight.current
     const controls = input.current
-    if (controls.started && !controls.active) return
-    const dt = Math.min(delta, 0.05)
-    state.time += dt
+    const { angularVelocity, localVelocity, angularTarget, localTarget, rotationStep, travel,
+      travelRotation, turn, previousPosition } = flight
+    if (!controls.active) {
+      angularVelocity.set(0, 0, 0)
+      localVelocity.set(0, 0, 0)
+      controls.velocity.set(0, 0, 0)
+      return
+    }
 
-    const lateral = axis(controls.keys, 'KeyD', 'KeyA')
-    const thrust = axis(controls.keys, 'KeyW', 'KeyS')
-    const aimYaw = axis(controls.keys, 'ArrowLeft', 'ArrowRight')
-    const aimPitch = axis(controls.keys, 'ArrowUp', 'ArrowDown')
-    controls.yaw = MathUtils.clamp(controls.yaw + aimYaw * dt * 0.48, -yawLimit, yawLimit)
-    controls.pitch = MathUtils.clamp(controls.pitch + aimPitch * dt * 0.4, -pitchLimit, pitchLimit)
+    const dt = Math.min(delta, flightFrameLimit)
+    if (dt <= 0) return
 
-    state.x = MathUtils.clamp(state.x + lateral * dt * 4.8, -8, 8)
-    state.z = MathUtils.clamp(state.z - thrust * dt * 6.2, -8, 5)
-    state.yaw = MathUtils.damp(state.yaw, controls.yaw, 10.5, dt)
-    state.pitch = MathUtils.damp(state.pitch, controls.pitch, 10.5, dt)
-    state.roll = MathUtils.damp(state.roll, lateral * -0.035 + (controls.yaw - state.yaw) * 0.1, 4.3, dt)
+    const pitch = axis(controls.keys, 'ArrowUp', 'ArrowDown') || controls.stickPitch
+    const yaw = axis(controls.keys, 'ArrowLeft', 'ArrowRight') || controls.stickYaw
+    const roll = axis(controls.keys, 'KeyE', 'KeyQ')
+      || (Number(controls.rollRightPointers.size > 0) - Number(controls.rollLeftPointers.size > 0))
+    const thrust = axis(controls.keys, 'KeyW', 'KeyS') || Number(controls.thrustPointers.size > 0)
+    const strafe = axis(controls.keys, 'KeyD', 'KeyA')
 
-    camera.position.x = MathUtils.damp(camera.position.x, state.x, 4.3, dt)
-    camera.position.y = Math.sin(state.time * 0.58) * 0.065
-    camera.position.z = MathUtils.damp(camera.position.z, state.z, 4.1, dt)
-    camera.rotation.set(state.pitch, state.yaw, state.roll, 'YXZ')
+    angularTarget.set(pitch * pitchSpeed, yaw * yawSpeed, -roll * rollSpeed)
+    integrateDrive(angularVelocity, angularTarget, 15, dt, rotationStep)
+    controls.pitch = angularVelocity.x / pitchSpeed * pitchLimit
+    controls.yaw = angularVelocity.y / yawSpeed * yawLimit
+    controls.roll = -angularVelocity.z / rollSpeed
+    controls.thrust = thrust
+
+    travelRotation.copy(camera.quaternion)
+    const angle = rotationStep.length()
+    if (angle > 1e-9) {
+      // Multiply in local craft space. Attitude remains continuous through vertical and inverted flight.
+      rotationStep.multiplyScalar(1 / angle)
+      travelRotation.multiply(turn.setFromAxisAngle(rotationStep, angle * 0.5))
+      camera.quaternion.multiply(turn.setFromAxisAngle(rotationStep, angle)).normalize()
+    }
+
+    localTarget.set(strafe * strafeSpeed, 0, -thrust * (thrust < 0 ? reverseSpeed : forwardSpeed))
+    integrateDrive(localVelocity, localTarget, 7.2, dt, travel)
+    previousPosition.copy(camera.position)
+    camera.position.add(travel.applyQuaternion(travelRotation))
+    if (camera.position.lengthSq() > flightRadius * flightRadius) camera.position.setLength(flightRadius)
+    controls.velocity.copy(camera.position).sub(previousPosition).divideScalar(dt)
     camera.updateMatrixWorld()
   }, -100)
 

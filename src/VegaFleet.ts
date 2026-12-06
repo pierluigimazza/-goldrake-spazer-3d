@@ -1,10 +1,11 @@
 import {
   AdditiveBlending, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh,
-  MathUtils, Matrix4, Mesh, Object3D, Raycaster, ShaderMaterial, Vector3, type Intersection,
+  MathUtils, Matrix4, Mesh, Object3D, Quaternion, Raycaster, ShaderMaterial, Vector3, type Intersection,
 } from 'three'
 
 export type VegaStage = 'approach' | 'launch' | 'formation' | 'combat' | 'regroup'
 export type VegaVariant = 'classico' | 'serpente'
+export type VegaAttack = 'laser' | 'missile'
 
 export const initialWaveSize = 12
 export const hullCapacity = 3
@@ -89,7 +90,12 @@ function createContact(index: number) {
   const object = new Group()
   object.name = `VegaContact${String(index + 1).padStart(2, '0')}`
   object.visible = false
-  return { object, index, variant: 'classico' as VegaVariant, hull: hullCapacity, slot: new Vector3(), column: 0, row: 0 }
+  return {
+    object, index, variant: 'classico' as VegaVariant, hull: hullCapacity,
+    slot: new Vector3(), column: 0, row: 0,
+    direction: forward.clone(), velocity: new Vector3(), bank: 0, runAt: -Infinity,
+    runOrigin: new Vector3(), runDirection: new Vector3(),
+  }
 }
 
 export type VegaContact = ReturnType<typeof createContact>
@@ -133,10 +139,16 @@ export function createFleet(classic: Group, serpent: Group, carrierModel: Group)
     elapsed: 0,
     worldTime: 0,
     center: new Vector3(),
+    destination: new Vector3(),
     heading: new Vector3(),
     path: new Vector3(),
     exit: new Vector3(),
     settle: new Vector3(),
+    flightRight: new Vector3(),
+    flightUp: new Vector3(),
+    turn: new Vector3(),
+    attitude: new Quaternion(),
+    roll: new Quaternion(),
     trail: new Object3D(),
     matrix: new Matrix4(),
     intersections: [] as Intersection[],
@@ -168,6 +180,10 @@ function beginWave(fleet: VegaFleet) {
       const mixed = (index + (fleet.wave - 1) * 2) % 4
       contact.variant = mixed === 0 || mixed === 3 ? 'classico' : 'serpente'
       contact.hull = hullCapacity
+      contact.direction.copy(forward)
+      contact.velocity.set(0, 0, 0)
+      contact.bank = 0
+      contact.runAt = -Infinity
       contact.column = lateral
       contact.row = row
       contact.slot.set(4.2 + lateral * 4.15, 0.55 + row * 2.15 + Math.abs(lateral) * 0.16,
@@ -178,6 +194,7 @@ function beginWave(fleet: VegaFleet) {
   for (const contact of fleet.contacts) {
     contact.object.visible = false
     contact.object.userData.hull = contact.index < fleet.waveSize ? contact.hull : 0
+    contact.object.userData.attack = null
   }
 }
 
@@ -231,25 +248,72 @@ function leaveBay(fleet: VegaFleet, contact: VegaContact, t: number) {
   contact.object.scale.setScalar(MathUtils.lerp(0.42, 0.83, MathUtils.smoothstep(t, 0.10, 0.85)))
 }
 
-function fight(contact: VegaContact, time: number, center: Vector3, size: number, blend: number) {
+export function beginAttack(fleet: VegaFleet, contact: VegaContact, player: Vector3, kind: VegaAttack) {
+  contact.runAt = fleet.elapsed
+  contact.runOrigin.copy(contact.object.position)
+  contact.runDirection.copy(player).sub(contact.runOrigin).normalize()
+  contact.object.userData.attack = kind
+}
+
+function fight(fleet: VegaFleet, contact: VegaContact, time: number, dt: number, player: Vector3, blend: number) {
   const serpent = contact.variant === 'serpente'
-  const phase = contact.index * Math.PI * 2 / size
-  const orbit = phase + time * (serpent ? 0.39 : 0.34)
+  const phase = contact.index * Math.PI * 2 / fleet.waveSize
+  const orbit = phase + time * (serpent ? 0.40 : 0.32)
   const tier = contact.index % 5
-  const x = center.x + Math.sin(orbit) * 5.35 + Math.sin(time * 0.76 + phase * 2) * 0.84
-  const y = 0.64 + Math.cos(orbit) * 3.10 + Math.sin(time * 0.88 + phase) * 0.54
-  const z = center.z - 27.1 - tier * 2.9 + Math.cos(orbit + tier * 0.58) * 2.55
-  contact.object.position.set(
-    MathUtils.lerp(contact.slot.x, x, blend),
-    MathUtils.lerp(contact.slot.y, y, blend),
-    MathUtils.lerp(contact.slot.z, z, blend),
+  const latitude = Math.sin(orbit + phase * 0.67) * 0.57 + Math.sin(time * 0.54 + phase * 2.08) * 0.22
+  const radius = 30 + tier * 3.5 + Math.sin(orbit * 1.65 + phase * 0.44) * 3.4
+  const horizontal = radius * Math.cos(latitude)
+  const destination = fleet.destination.set(
+    fleet.center.x + Math.sin(orbit) * horizontal,
+    fleet.center.y + Math.sin(latitude) * radius,
+    fleet.center.z - Math.cos(orbit) * horizontal,
   )
-  contact.object.rotation.set(
-    MathUtils.lerp(0.32, 0.38 + Math.sin(time * 0.9 + phase) * 0.21, blend),
-    MathUtils.lerp(contact.column * -0.037, Math.cos(orbit) * 0.7 - 0.19, blend),
-    MathUtils.lerp(contact.column * -0.041, Math.sin(orbit + 0.5) * 0.22, blend),
-    'YXZ',
-  )
+  destination.lerpVectors(contact.slot, destination, blend)
+
+  const runTime = time - contact.runAt
+  const attack = MathUtils.smoothstep(runTime, 0, 0.55) * (1 - MathUtils.smoothstep(runTime, 1.05, 2.35))
+  if (attack > 0) {
+    fleet.exit.copy(contact.runOrigin).addScaledVector(contact.runDirection, 7.7 * runTime)
+    destination.lerp(fleet.exit, attack)
+  } else if (contact.object.userData.attack && runTime >= 2.35) {
+    contact.object.userData.attack = null
+  }
+
+  // Keep the fight around the moving pilot after the break from the carrier.
+  if (blend === 1) {
+    const relative = fleet.settle.copy(destination).sub(player)
+    if (relative.lengthSq() > 59 ** 2) destination.copy(player).add(relative.setLength(59))
+    else if (relative.lengthSq() < 18 ** 2 && relative.lengthSq() > 0.000001) {
+      destination.copy(player).add(relative.setLength(18))
+    }
+  }
+
+  const movement = fleet.path.copy(destination).sub(contact.object.position)
+  contact.velocity.copy(movement).multiplyScalar(1 / Math.max(dt, 0.001)).clampLength(0, 30)
+  contact.object.position.copy(destination)
+  if (movement.lengthSq() > 0.0000001) {
+    movement.normalize()
+    const turn = fleet.turn.crossVectors(contact.direction, movement).dot(up)
+    const bank = MathUtils.clamp(-turn / Math.max(dt, 0.01) * 0.70, -0.75, 0.75)
+    contact.bank = MathUtils.damp(contact.bank, bank, 4.7, dt)
+    contact.direction.copy(movement)
+
+    // Bank into the measured turn, with staggered full rolls during the looping passes.
+    const rollTime = (time + contact.index * 1.31) % (serpent ? 9.4 : 12.2)
+    const acrobatics = MathUtils.smoothstep(rollTime, 4.3, 5.65) * Math.PI * 2
+    const nose = fleet.heading.copy(movement)
+    if (attack > 0) {
+      fleet.exit.copy(player).sub(destination).normalize()
+      nose.lerp(fleet.exit, attack * 0.89).normalize()
+    }
+    const right = fleet.flightRight.crossVectors(up, nose)
+    if (right.lengthSq() < 0.000001) right.set(1, 0, 0).addScaledVector(nose, -nose.x)
+    right.normalize()
+    const crown = fleet.flightUp.crossVectors(nose, right)
+    fleet.attitude.setFromRotationMatrix(fleet.matrix.makeBasis(right, crown, nose))
+    fleet.roll.setFromAxisAngle(forward, contact.bank + acrobatics)
+    contact.object.quaternion.slerp(fleet.attitude.multiply(fleet.roll), 1 - Math.exp(-dt * 10))
+  }
   contact.object.scale.setScalar(MathUtils.lerp(0.83, serpent ? 0.91 : 0.96, blend))
 }
 
@@ -266,8 +330,9 @@ export function updateFleet(fleet: VegaFleet, delta: number, dt: number, camera:
   const { stage, elapsed } = fleet
   if (stage === 'launch') fleet.launched = Math.min(fleet.waveSize, 1 + Math.floor(elapsed / launchInterval))
   if (stage === 'combat') {
-    fleet.center.x = MathUtils.damp(fleet.center.x, camera.x * 0.74, 2.1, dt)
-    fleet.center.z = MathUtils.damp(fleet.center.z, camera.z * 0.75, 2.1, dt)
+    fleet.center.lerp(camera, 1 - Math.exp(-dt * 4.2))
+    const lag = fleet.path.copy(fleet.center).sub(camera)
+    if (lag.lengthSq() > 6.3 ** 2) fleet.center.copy(camera).add(lag.setLength(6.3))
   }
   const breach = MathUtils.smoothstep(elapsed, 0, 2.2)
   let plumeCount = 0
@@ -280,7 +345,7 @@ export function updateFleet(fleet: VegaFleet, delta: number, dt: number, camera:
     const launchProgress = Math.min(1, (elapsed - contact.index * launchInterval) / launchSeconds)
     const departing = stage === 'launch' && launchProgress < 1
     if (departing) leaveBay(fleet, contact, launchProgress)
-    else if (stage === 'combat') fight(contact, elapsed, fleet.center, fleet.waveSize, breach)
+    else if (stage === 'combat') fight(fleet, contact, elapsed, dt, camera, breach)
     else holdSlot(contact, fleet.worldTime)
 
     object.updateMatrixWorld(true)
@@ -316,6 +381,7 @@ export function hitContact(fleet: VegaFleet, contact: VegaContact) {
   if (contact.hull > 0) return false
 
   contact.object.visible = false
+  contact.object.userData.attack = null
   fleet.remaining -= 1
   if (fleet.remaining === 0) {
     fleet.stage = 'regroup'

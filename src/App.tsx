@@ -1,6 +1,7 @@
 import { Canvas } from '@react-three/fiber'
 import {
-  ChevronRight, Crosshair, Maximize, Minimize, Radar, RotateCw, Volume2, VolumeX,
+  ChevronRight, ChevronsUp, Crosshair, Maximize, Minimize, Radar, RotateCcw, RotateCw, Shield,
+  TriangleAlert, Volume2, VolumeX,
 } from 'lucide-react'
 import {
   Component, memo, Suspense, useCallback, useEffect, useRef, useState,
@@ -9,6 +10,7 @@ import {
 import { initialTelemetry, type FlightTelemetry } from './Combat'
 import { CockpitAudio } from './audio'
 import { exteriorFieldOfView, type CockpitPhase } from './CockpitApproach'
+import { ExpandedRadar, type RadarContact } from './CockpitRadar'
 import { useFlightControls } from './flight'
 import { Scene } from './Scene'
 
@@ -80,20 +82,61 @@ function Compass({ bearing }: { bearing: number }) {
   )
 }
 
+function contactDirection(x: number, y: number, z: number) {
+  const distance = Math.hypot(x, y, z)
+  if (!distance) return 'VICINO'
+
+  const direction = []
+  if (z > distance * 0.32) direction.push('DIETRO')
+  if (y > distance * 0.32) direction.push('SOPRA')
+  if (y < distance * -0.32) direction.push('SOTTO')
+  if (x > distance * 0.36) direction.push('DESTRA')
+  if (x < distance * -0.36) direction.push('SINISTRA')
+  return direction.join(' · ') || 'DAVANTI'
+}
+
+function PursuitCue({ contact }: { contact: RadarContact }) {
+  const lateral = Math.hypot(contact.x, contact.y)
+  if (lateral < 0.01) return null
+  const angle = Math.atan2(-contact.y, contact.x)
+
+  return (
+    <div
+      className="pursuit-cue"
+      data-rear={contact.z > 0}
+      style={{ left: `${50 + 34 * Math.cos(angle)}%`, top: `${50 + 29 * Math.sin(angle)}%` }}
+    >
+      <ChevronRight size={24} style={{ rotate: `${angle}rad` }} />
+    </div>
+  )
+}
+
 function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; active: boolean }) {
   const flash = telemetry.hitFlash > 0
   const stage = fleetStages[telemetry.stage]
-  const engaged = telemetry.stage === 'combat'
+  const engaged = telemetry.stage === 'combat' && telemetry.mission === 'active'
   const targetName = telemetry.targetKind === 'serpente' ? 'Minidisco Serpente' : 'Minidisco Classico'
   const deploying = telemetry.stage === 'launch' || telemetry.stage === 'formation'
   const wave = `ONDATA ${digits(telemetry.wave)}`
+  const shield = Math.round(telemetry.shield * 100)
+  const selected = engaged ? telemetry.radarContacts.find(contact => contact.selected) : undefined
+  const threat = telemetry.incoming === 'missile' ? 'MISSILE IN ARRIVO' : 'LASER IN ARRIVO'
 
   return (
     <div className="flight-hud" aria-hidden="true">
-      <div className="flight-hud__left">
-        <div className="hud-title"><Radar size={13} /> NAVIGAZIONE</div>
-        <div className="hud-text">Fascia esterna</div>
-        <div className="hud-sub">SETTORE 07</div>
+      {telemetry.shieldHit > 0 && (
+        <div className="shield-flare" style={{ opacity: telemetry.shieldHit }} />
+      )}
+      <div className="flight-hud__left" data-low={shield < 30}>
+        <div className="hud-title"><Shield size={13} /> SCUDI</div>
+        <div className="shield-value"><strong data-testid="shield">{shield}</strong><span>%</span></div>
+        <div className="shield-track"><i style={{ width: `${shield}%` }} /></div>
+        {engaged && telemetry.incoming && (
+          <div className="threat-readout" data-threat={telemetry.incoming}>
+            <strong><TriangleAlert size={12} /> {threat}</strong>
+            <span>{contactDirection(telemetry.incomingX, telemetry.incomingY, telemetry.incomingZ)}</span>
+          </div>
+        )}
       </div>
       <Compass bearing={telemetry.bearing} />
       <div className="flight-hud__right" data-stage={telemetry.stage}>
@@ -121,7 +164,11 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
             </div>
           </div>
         )}
+        {selected && !telemetry.targetVisible && (
+          <div className="target-direction">{contactDirection(selected.x, selected.y, selected.z)}</div>
+        )}
       </div>
+      {active && engaged && selected && !telemetry.targetVisible && <PursuitCue contact={selected} />}
       {active && telemetry.targetVisible && telemetry.contact && (
         <div
           className={`target-bracket${telemetry.locked ? ' target-bracket--locked' : ''}`}
@@ -156,16 +203,26 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [sound, setSound] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  const [sortie, setSortie] = useState(0)
+  const [radarExpanded, setRadarExpanded] = useState(false)
   const [telemetry, setTelemetry] = useState(initialTelemetry)
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches)
   const frame = useRef<HTMLDivElement>(null)
   const start = useRef<HTMLButtonElement>(null)
   const shade = useRef<HTMLDivElement>(null)
+  const radar = useRef<readonly RadarContact[]>([])
   const [audio] = useState(() => new CockpitAudio())
-  const controls = useFlightControls(active)
+  const defeated = telemetry.mission === 'defeat'
+  const running = active && !defeated
+  const controls = useFlightControls(running)
   const onReady = useCallback(() => setReady(true), [])
   const onShot = useCallback(() => audio.pulse(), [audio])
   const onImpact = useCallback((destroyed: boolean) => audio.impact(destroyed), [audio])
+  const onShieldHit = useCallback((kind: 'laser' | 'missile') => audio.shieldImpact(kind), [audio])
+  const onTelemetry = useCallback((next: FlightTelemetry) => {
+    radar.current = next.radarContacts
+    setTelemetry(next)
+  }, [])
 
   const finishEntry = useCallback(() => {
     setPhase('flight')
@@ -178,9 +235,21 @@ export default function App() {
     start.current?.focus({ preventScroll: true })
   }, [])
 
+  const restartSortie = () => {
+    controls.input.current.started = false
+    controls.input.current.shotSequence = 0
+    radar.current = []
+    setTelemetry(initialTelemetry)
+    setRadarExpanded(false)
+    setActive(false)
+    setReady(false)
+    setPhase('exterior')
+    setSortie(current => current + 1)
+  }
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.code === 'Escape' && active) endFlight()
+      if (event.code === 'Escape' && running) endFlight()
     }
     const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement))
     window.addEventListener('keydown', onKey)
@@ -189,7 +258,11 @@ export default function App() {
       window.removeEventListener('keydown', onKey)
       document.removeEventListener('fullscreenchange', onFullscreen)
     }
-  }, [active, endFlight])
+  }, [running, endFlight])
+
+  useEffect(() => {
+    if (defeated) start.current?.focus({ preventScroll: true })
+  }, [defeated])
 
   const beginFlight = () => {
     if (phase === 'exterior' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -199,7 +272,7 @@ export default function App() {
     finishEntry()
   }
 
-  const startLabel = phase === 'exterior' ? 'Entra in cabina' : phase === 'entering' ? 'Ingresso in cabina' : 'Riprendi'
+  const startLabel = defeated ? 'Nuova sortita' : phase === 'exterior' ? 'Entra in cabina' : phase === 'entering' ? 'Ingresso in cabina' : 'Riprendi'
 
   const toggleSound = async () => {
     await audio.setEnabled(!sound)
@@ -260,20 +333,26 @@ export default function App() {
         aria-label={phase === 'flight' ? 'Visuale di volo appena dietro il casco di Actarus' : 'Modulo di pilotaggio di Actarus'}
         data-testid="flight-viewport"
         data-ready={ready}
-        data-active={active}
+        data-active={running}
         data-phase={phase}
         data-stage={telemetry.stage}
+        data-mission={telemetry.mission}
+        data-shield={Math.round(telemetry.shield * 100)}
+        data-incoming={telemetry.incoming ?? ''}
         data-wave={telemetry.wave}
         data-wave-size={telemetry.waveSize}
         data-launched={telemetry.launched}
         data-remaining={telemetry.remaining}
       >
         <GameView
+          key={sortie}
           touch={touch}
           input={controls.input}
-          onTelemetry={setTelemetry}
+          radar={radar}
+          onTelemetry={onTelemetry}
           onShot={onShot}
           onImpact={onImpact}
+          onShieldHit={onShieldHit}
           onReady={onReady}
           phase={phase}
           shade={shade}
@@ -283,15 +362,55 @@ export default function App() {
         {!ready && <div className="loading" role="status"><i /> INIZIALIZZAZIONE COCKPIT</div>}
         {ready && phase === 'flight' && (
           <>
-            <FlightOverlay telemetry={telemetry} active={active} />
+            <FlightOverlay telemetry={telemetry} active={running} />
             <span className="sr-only" role="status">{fleetStages[telemetry.stage].title}</span>
           </>
         )}
         <div className="entry-shade" ref={shade} aria-hidden="true" />
-        {ready && active && telemetry.stage === 'combat' && (
+        {phase === 'flight' && ready && !defeated && (
+          <div className="radar-station">
+            {radarExpanded && (
+              <div id="expanded-radar" className="expanded-radar">
+                <ExpandedRadar contacts={telemetry.radarContacts} />
+              </div>
+            )}
+            <button
+              className="radar-toggle"
+              type="button"
+              aria-expanded={radarExpanded}
+              aria-controls={radarExpanded ? 'expanded-radar' : undefined}
+              onClick={event => {
+                setRadarExpanded(current => !current)
+                if (event.detail > 0) frame.current?.focus({ preventScroll: true })
+              }}
+            >
+              <Radar size={16} aria-hidden="true" /> Radar
+            </button>
+          </div>
+        )}
+        {ready && running && telemetry.stage === 'combat' && (
           <button className="touch-fire" type="button" aria-label="Spara" {...controls.fireBindings}>
             <Crosshair size={24} /><span>SPARA</span>
           </button>
+        )}
+        {ready && running && (
+          <div className="touch-flight-controls">
+            <button type="button" aria-label="Rollio a sinistra" {...controls.rollLeftBindings}>
+              <RotateCcw size={20} />
+            </button>
+            <button type="button" className="touch-thrust" aria-label="Spinta in avanti" {...controls.thrustBindings}>
+              <ChevronsUp size={21} /><span>SPINTA</span>
+            </button>
+            <button type="button" aria-label="Rollio a destra" {...controls.rollRightBindings}>
+              <RotateCw size={20} />
+            </button>
+          </div>
+        )}
+        {defeated && (
+          <div className="sortie-result" role="status">
+            <span>SPACER FUORI COMBATTIMENTO</span>
+            <strong>Scudi esauriti</strong>
+          </div>
         )}
         <div className="rotate-device">
           <RotateCw aria-hidden="true" size={28} />
@@ -308,21 +427,29 @@ export default function App() {
         </div>
         <div className="control-guide">
           <div className="control-guide__desktop" aria-label="Comandi">
-            <span><kbd>WASD</kbd> Volo</span>
-            <span><kbd>MOUSE</kbd> Mira</span>
+            <span><kbd>WASD</kbd> Spinta</span>
+            <span><kbd>MOUSE / FRECCE</kbd> Vira</span>
+            <span><kbd>Q E</kbd> Rollio</span>
             <span><kbd>SPAZIO</kbd> Spara</span>
           </div>
-          <div className="control-guide__touch">Trascina per mirare <span>·</span> Premi Spara</div>
+          <div className="control-guide__touch">Trascina per virare <span>·</span> Tieni premuto Spinta</div>
         </div>
-        <button
-          ref={start}
-          className={`action${active ? ' action--active' : ''}`}
-          type="button"
-          disabled={!ready || phase === 'entering'}
-          onClick={active ? endFlight : beginFlight}
-        >
-          {active ? <><span className="pause-icon" /> Pausa</> : <>{startLabel} {phase !== 'entering' && <ChevronRight className="action__arrow" size={14} />}</>}
-        </button>
+        <div className="sortie-actions">
+          {phase === 'flight' && !active && !defeated && (
+            <button type="button" className="icon-btn" aria-label="Nuova sortita" onClick={restartSortie}>
+              <RotateCcw size={16} />
+            </button>
+          )}
+          <button
+            ref={start}
+            className={`action${running ? ' action--active' : ''}`}
+            type="button"
+            disabled={!ready || phase === 'entering'}
+            onClick={defeated ? restartSortie : running ? endFlight : beginFlight}
+          >
+            {running ? <><span className="pause-icon" /> Pausa</> : <>{startLabel} {phase !== 'entering' && <ChevronRight className="action__arrow" size={14} />}</>}
+          </button>
+        </div>
       </footer>
     </main>
   )

@@ -174,7 +174,36 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   padding: 6px 12px 7px;
   text-shadow: 0 0 10px #02040a, 0 1px 5px #02040a, 0 1px 4px #02040a;
 }
-.flight-hud__left { left: calc(var(--hud-inset) + env(safe-area-inset-left, 0px)); border-left: 1px solid #a2dcf480; background: linear-gradient(90deg, #090e1ac8, transparent); }
+.flight-hud__left {
+  --shield-accent: #a7e6f4;
+  left: calc(var(--hud-inset) + env(safe-area-inset-left, 0px));
+  min-width: 108px;
+  border-left: 1px solid color-mix(in srgb, var(--shield-accent) 60%, transparent);
+  background: linear-gradient(90deg, #07111de8, #0b142144);
+}
+.flight-hud__left[data-low="true"] { --shield-accent: #ff9a83; }
+.flight-hud__left .hud-title { color: var(--shield-accent); }
+.shield-value { display: flex; align-items: baseline; gap: 5px; color: var(--shield-accent); }
+.shield-value strong { font: 600 26px/1 var(--condensed); font-variant-numeric: tabular-nums; }
+.shield-value > span { font: 500 10px var(--mono); }
+.shield-track { height: 3px; min-width: 80px; margin-top: 4px; background: #527a9044; }
+.shield-track > i { display: block; height: 100%; background: var(--shield-accent); box-shadow: 0 0 8px #83cdeb70; }
+.shield-flare {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 56%, #f94f2f28 82%, #ff784876 100%);
+}
+.threat-readout {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+  color: #ffb094;
+  font: 400 9px var(--mono);
+  letter-spacing: .08em;
+}
+.threat-readout strong { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+.threat-readout span { color: #f5d2c8; }
+.threat-readout[data-threat="missile"] { color: #ffd285; }
 .flight-hud__right {
   --fleet-accent: #ffa58d;
   right: calc(var(--hud-inset) + env(safe-area-inset-right, 0px));
@@ -209,6 +238,56 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 }
 .fleet-status strong { color: var(--fleet-accent); font-weight: 500; }
 .target-readout { margin-top: 3px; color: #bfcbdf; font: 400 10px var(--mono); }
+.target-direction { margin-top: 4px; color: var(--fleet-accent); font: 500 9px var(--mono); letter-spacing: .09em; }
+.pursuit-cue {
+  position: absolute;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  translate: -50% -50%;
+  place-items: center;
+  border: 1px solid #a9e3f473;
+  border-radius: 50%;
+  color: #c1eaf2;
+  background: #080f1ab0;
+  box-shadow: 0 0 12px #080f1a;
+}
+.pursuit-cue[data-rear="true"] { border-color: #ffd2859c; border-style: dashed; color: #ffd285; }
+.radar-station {
+  position: absolute;
+  bottom: max(20px, 5%);
+  right: max(22px, 4%);
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+  pointer-events: none;
+}
+.radar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 11px;
+  color: #c1eaf2;
+  background: #101a28ed;
+  border: 1px solid #6c9eac;
+  border-radius: 4px;
+  font: 500 10px var(--mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.radar-toggle:hover, .radar-toggle[aria-expanded="true"] { background: #214456; border-color: #b6e0e9; }
+.expanded-radar {
+  width: clamp(216px, 29vw, 354px);
+  padding: 3px;
+  border: 1px solid #6c9eac;
+  border-radius: 4px;
+  background: #09121ef5;
+  box-shadow: 0 3px 20px #000b;
+}
+.expanded-radar__canvas { display: block; width: 100%; height: auto; }
 .fleet-track, .target-integrity {
   display: flex;
   justify-content: flex-end;
@@ -343,6 +422,20 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .scene-fallback { flex-direction: column; text-align: center; padding: 20px; z-index: 2; background: #101422; }
 .scene-fallback p { max-width: 36ch; margin: 0 0 8px; letter-spacing: normal; }
 
+.sortie-result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 9px;
+  padding: 18px;
+  text-align: center;
+  background: radial-gradient(ellipse at center, #10101ce8 0%, #090b1460 65%);
+  pointer-events: none;
+}
+.sortie-result span { color: #ffaf96; font: 500 10px var(--mono); letter-spacing: .16em; }
+.sortie-result strong { color: #f6f1ef; font: 600 clamp(38px, 7vw, 88px)/.95 var(--condensed); }
+
 .statusbar { border-top: 1px solid #282d3e; }
 .engagement { display: flex; gap: 0; white-space: nowrap; }
 .engagement > div { display: grid; gap: 2px; padding: 0 16px; border-left: 1px solid var(--line); }
@@ -351,7 +444,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .engagement strong { color: #ecedf2; font: 500 18px/1.1 var(--mono); }
 .engagement > div:last-child strong { color: #ff9a7f; }
 .control-guide { color: #aab4c6; white-space: nowrap; font-size: 12px; }
-.control-guide__desktop { display: flex; align-items: center; gap: 16px; }
+.control-guide__desktop { display: flex; align-items: center; gap: 12px; }
 .control-guide__desktop > span { display: flex; align-items: center; gap: 6px; }
 .control-guide kbd {
   padding: 3px 6px;
@@ -362,7 +455,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   font: 500 9px/1 var(--mono);
   letter-spacing: .07em;
 }
-.control-guide__touch, .rotate-device, .touch-fire { display: none; }
+.control-guide__touch, .rotate-device, .touch-fire, .touch-flight-controls { display: none; }
+.sortie-actions { display: flex; justify-content: flex-end; justify-self: end; align-items: center; gap: 8px; }
 .action {
   display: flex;
   align-items: center;
@@ -402,6 +496,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 
 @media (pointer: coarse) {
   .icon-btn { width: 42px; height: 42px; }
+  .radar-station { bottom: max(21px, 5%); right: calc(max(22px, 4%) + env(safe-area-inset-right, 0px) + 88px); }
+  .radar-toggle { min-height: 46px; }
   .control-guide__desktop { display: none; }
   .control-guide__touch { display: block; font-size: 13px; }
   .control-guide__touch span { color: var(--accent); margin: 0 4px; }
@@ -426,6 +522,33 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
     cursor: pointer;
   }
   .touch-fire:active { background: #9c3e32; }
+  .touch-flight-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: absolute;
+    bottom: max(21px, 5%);
+    left: calc(max(18px, 3%) + env(safe-area-inset-left, 0px));
+  }
+  .touch-flight-controls button {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 3px;
+    width: 52px;
+    height: 54px;
+    color: #bfedf5;
+    background: #101a28df;
+    border: 1px solid #75b3ca;
+    border-radius: 5px;
+    box-shadow: inset 0 0 0 3px #0e162198;
+    font: 500 9px var(--mono);
+    letter-spacing: .08em;
+    touch-action: none;
+    cursor: pointer;
+  }
+  .touch-flight-controls .touch-thrust { width: 64px; height: 62px; color: #f6dbaf; border-color: #d3a776; }
+  .touch-flight-controls button:active { color: white; background: #295268; }
 }
 
 @media (pointer: coarse) and (orientation: portrait) {
@@ -449,7 +572,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .rotate-device p { margin: 0; color: #acb7cb; }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 770px) {
   .game-shell { --chrome-padding: 14px; --hud-inset: 15px; }
   .masthead, .statusbar { grid-template-columns: 1fr auto; }
   .operation, .control-guide, .system__signal { display: none; }
@@ -467,6 +590,10 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   .flight-hud__left, .flight-hud__right { top: 13px; }
   .action { min-height: 33px; }
   .touch-fire { width: 62px; height: 62px; bottom: 13px; }
+  .radar-station { bottom: 13px; right: calc(max(22px, 4%) + env(safe-area-inset-right, 0px) + 70px); }
+  .touch-flight-controls { bottom: 13px; }
+  .touch-flight-controls button { width: 46px; height: 46px; }
+  .touch-flight-controls .touch-thrust { width: 54px; height: 51px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
