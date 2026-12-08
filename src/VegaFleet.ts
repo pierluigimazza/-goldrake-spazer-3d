@@ -391,9 +391,31 @@ export function hitContact(fleet: VegaFleet, contact: VegaContact, damage = 1) {
   return true
 }
 
-export function traceFleet(start: Vector3, end: Vector3, fleet: VegaFleet, result: { contact: VegaContact | null; fraction: number }) {
-  result.contact = null
+function hitVegaModel(fleet: VegaFleet, contact: VegaContact, transform: Matrix4, limit: number) {
   const { raycaster, intersections } = fleet
+  let nearest = Infinity
+  for (const { collider, local } of fleet.models[contact.variant].parts) {
+    collider.matrixWorld.multiplyMatrices(transform, local)
+    collider.raycast(raycaster, intersections)
+    for (const intersection of intersections) {
+      if (intersection.distance <= limit) nearest = Math.min(nearest, intersection.distance)
+    }
+    intersections.length = 0
+  }
+  return nearest
+}
+
+export function traceVegaContact(fleet: VegaFleet, contact: VegaContact, transform: Matrix4,
+  origin: Vector3, direction: Vector3, limit: number) {
+  fleet.raycaster.ray.set(origin, direction)
+  fleet.raycaster.far = limit
+  return hitVegaModel(fleet, contact, transform, limit)
+}
+
+export function traceFleet(start: Vector3, end: Vector3, fleet: VegaFleet,
+  result: { contact: VegaContact | null; fraction: number }, ignored: VegaContact | null = null) {
+  result.contact = null
+  const { raycaster } = fleet
   const direction = raycaster.ray.direction.subVectors(end, start)
   const length = direction.length()
   if (fleet.stage !== 'combat' || length < 0.00001) return
@@ -404,7 +426,7 @@ export function traceFleet(start: Vector3, end: Vector3, fleet: VegaFleet, resul
   let closest = length
   for (const contact of fleet.contacts) {
     const object = contact.object
-    if (!object.visible) continue
+    if (!object.visible || contact === ignored) continue
 
     const model = fleet.models[contact.variant]
     const radius = model.radius * object.scale.x
@@ -412,17 +434,11 @@ export function traceFleet(start: Vector3, end: Vector3, fleet: VegaFleet, resul
     if (ahead < -radius || ahead > closest + radius
       || raycaster.ray.distanceSqToPoint(object.position) > radius ** 2) continue
 
-    for (const { collider, local } of model.parts) {
-      collider.matrixWorld.multiplyMatrices(object.matrixWorld, local)
-      collider.raycast(raycaster, intersections)
-      for (const intersection of intersections) {
-        if (intersection.distance <= closest) {
-          closest = intersection.distance
-          result.contact = contact
-        }
-      }
-      intersections.length = 0
-    }
+    const distance = hitVegaModel(fleet, contact, object.matrixWorld, closest)
+    if (distance > closest) continue
+
+    closest = distance
+    result.contact = contact
   }
   result.fraction = closest / length
 }

@@ -1,6 +1,6 @@
 import {
-  AdditiveBlending, CatmullRomCurve3, Color, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry,
-  Group, InstancedMesh, LatheGeometry, MeshBasicMaterial, MeshStandardMaterial, Object3D,
+  AdditiveBlending, BoxGeometry, CatmullRomCurve3, Color, CylinderGeometry, DynamicDrawUsage, ExtrudeGeometry,
+  Group, InstancedMesh, LatheGeometry, MathUtils, MeshBasicMaterial, MeshStandardMaterial, Object3D,
   Quaternion, Shape, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Material,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -19,7 +19,11 @@ export const weaponSpecs = {
 
 const capacity = { disintegrator: 7, blade: 3, missile: 3 }
 const exhaustSamples = 11
+const missileOutlet = -2.91
+const drillBase = -0.62
+const drillLength = 1.26
 const projectileAxis = new Vector3(0, 1, 0)
+const ejectionAxis = new Vector3(0, 0, 1)
 const bladeOffsets = [
   new Vector3(0.43, 0, 0), new Vector3(-0.43, 0, 0),
   new Vector3(0, 0, 0.43), new Vector3(0, 0, -0.43),
@@ -82,14 +86,59 @@ function bladeTeeth() {
   return complete
 }
 
-function drillSpiral() {
-  const helix = Array.from({ length: 33 }, (_, index) => {
-    const progress = index / 32
-    const radius = 0.158 * (1 - 0.93 * progress)
-    const turn = progress * Math.PI * 4.5
-    return new Vector3(radius * Math.cos(turn), 0.18 + progress * 0.63, radius * Math.sin(turn))
+function drillRadius(progress: number) {
+  return 0.239 * (1 - progress) ** 0.75
+}
+
+function drillHead() {
+  const taper = Array.from({ length: 13 }, (_, index): [number, number] => {
+    const progress = index / 12
+    return [drillRadius(progress), drillBase + progress * drillLength]
   })
-  return new TubeGeometry(new CatmullRomCurve3(helix), 40, 0.014, 6, false)
+  return lathe([[0, -0.78], [0.216, -0.78], ...taper], 28)
+}
+
+function drillSpiral() {
+  const helix = Array.from({ length: 57 }, (_, index) => {
+    const progress = 0.04 + index / 56 * 0.89
+    const radius = drillRadius(progress) + 0.010
+    const turn = progress * Math.PI * 6.5
+    return new Vector3(radius * Math.cos(turn), drillBase + progress * drillLength, radius * Math.sin(turn))
+  })
+  return new TubeGeometry(new CatmullRomCurve3(helix), 62, 0.023, 6, false)
+}
+
+function missileFins() {
+  const outline = new Shape()
+  outline.moveTo(0.218, -1.55)
+  outline.lineTo(0.425, -2.00)
+  outline.lineTo(0.576, -2.09)
+  outline.lineTo(0.666, -2.47)
+  outline.lineTo(0.560, -2.64)
+  outline.lineTo(0.224, -2.62)
+  outline.closePath()
+  const blank = new ExtrudeGeometry(outline, { depth: 0.044, bevelSize: 0.013, bevelThickness: 0.012, bevelSegments: 1 })
+  blank.translate(0, 0, -0.022)
+  const fins = Array.from({ length: 4 }, (_, index) => blank.clone().rotateY(Math.PI * (index * 0.5 + 0.25)))
+  const assembled = mergeGeometries(fins)
+  blank.dispose()
+  for (const fin of fins) fin.dispose()
+  return assembled
+}
+
+function missilePanels() {
+  const sleeves = lathe([
+    [0.219, -2.69], [0.238, -2.66], [0.242, -2.62], [0.242, -2.47], [0.217, -2.44],
+    [0.217, -1.99], [0.253, -1.97], [0.253, -1.90], [0.217, -1.88],
+    [0.217, -1.21], [0.253, -1.19], [0.253, -1.14], [0.217, -1.12],
+    [0.217, -0.88], [0.253, -0.86], [0.253, -0.73], [0.218, -0.69],
+  ], 28)
+  const rails = Array.from({ length: 4 }, (_, index) => new BoxGeometry(0.022, 0.56, 0.077)
+    .translate(0.24, -1.55, 0).rotateY(index * Math.PI * 0.5))
+  const assembled = mergeGeometries([sleeves, ...rails])
+  sleeves.dispose()
+  for (const rail of rails) rail.dispose()
+  return assembled
 }
 
 export function createSpacerWeapons() {
@@ -113,13 +162,27 @@ export function createSpacerWeapons() {
     roughness: 0.24, emissive: '#9eabbf', emissiveIntensity: 0.33 }), capacity.blade, 'SpacerDentiLame')
   const bladeWakes = makeDraw(group, streak, glow(new Color(2.7, 0.22, 0.48), 0.3), capacity.blade, 'SpacerScieLame')
   const missileBodies = makeDraw(group, lathe([
-    [0, -0.73], [0.098, -0.73], [0.139, -0.64], [0.139, -0.56], [0.183, -0.51],
-    [0.148, -0.45], [0.185, -0.36], [0.155, -0.27], [0.183, -0.18], [0.171, 0.11],
-    [0.158, 0.18], [0.122, 0.38], [0.081, 0.58], [0.037, 0.75], [0.0, 0.84],
-  ], 20), new MeshStandardMaterial({ color: '#a0a9b5', metalness: 0.75, roughness: 0.33,
-    emissive: '#33445e', emissiveIntensity: 0.8 }), capacity.missile, 'SpacerMissiliPerforanti')
-  const missileDrills = makeDraw(group, drillSpiral(), new MeshStandardMaterial({ color: '#e1aa72', metalness: 0.53,
-    roughness: 0.28, emissive: '#ad5f25', emissiveIntensity: 0.65 }), capacity.missile, 'SpacerSpiraliMissili')
+    [0, -2.72], [0.176, -2.72], [0.228, -2.60], [0.241, -2.43], [0.241, -0.92],
+    [0.245, -0.86], [0.245, -0.76], [0.226, -0.68], [0, -0.68],
+  ], 28), new MeshStandardMaterial({ color: '#c4ccd6', metalness: 0.61, roughness: 0.31,
+    emissive: '#526b82', emissiveIntensity: 0.50 }), capacity.missile, 'SpacerMissiliPerforanti')
+  const missileBands = makeDraw(group, missilePanels(), new MeshStandardMaterial({ color: '#303a4d', metalness: 0.58,
+    roughness: 0.37, emissive: '#284262', emissiveIntensity: 0.65 }), capacity.missile, 'SpacerPannelliMissili')
+  const missileTail = makeDraw(group, missileFins(), new MeshStandardMaterial({ color: '#cf3645', metalness: 0.46,
+    roughness: 0.33, emissive: '#8b2332', emissiveIntensity: 0.75 }), capacity.missile, 'SpacerAletteMissili')
+  const missileHead = makeDraw(group, drillHead(), new MeshStandardMaterial({ color: '#c49362', metalness: 0.69,
+    roughness: 0.31, emissive: '#986449', emissiveIntensity: 0.40 }), capacity.missile, 'SpacerTestateMissili')
+  const missileDrills = makeDraw(group, drillSpiral(), new MeshStandardMaterial({ color: '#f1c98e', metalness: 0.68,
+    roughness: 0.26, emissive: '#c78a48', emissiveIntensity: 0.65 }), capacity.missile, 'SpacerSpiraliMissili')
+  const missileNozzle = makeDraw(group, lathe([
+    [0.092, -2.74], [0.132, missileOutlet + 0.015], [0.163, missileOutlet], [0.191, missileOutlet + 0.02],
+    [0.205, -2.83], [0.206, -2.76], [0.180, -2.68], [0.125, -2.64],
+  ], 24), new MeshStandardMaterial({ color: '#454958', metalness: 0.78, roughness: 0.31,
+    emissive: '#424e6b', emissiveIntensity: 0.72 }), capacity.missile, 'SpacerUgelliMissili')
+  const missileCore = makeDraw(group, lathe([
+    [0, -2.81], [0.077, -2.81], [0.115, -2.88], [0.128, -2.88], [0.088, -2.81],
+  ], 24), new MeshBasicMaterial({ color: new Color(0.28, 1.46, 2.8), toneMapped: false }), capacity.missile, 'SpacerNucleiMissili')
+  const missileShell = [missileBodies, missileBands, missileTail, missileNozzle, missileCore]
   const missileTrails = makeDraw(group, streak, glow(new Color(1, 1, 1), 0.60),
     capacity.missile * exhaustSamples, 'SpacerScieMissili')
   missileTrails.setColorAt(0, hotExhaust)
@@ -131,8 +194,9 @@ export function createSpacerWeapons() {
 
   return {
     group, pools, beamCores, beamHalos, bladeRims, bladeHubs, bladeEdges, bladeWakes,
-    missileBodies, missileDrills, missileTrails,
-    draws: [beamCores, beamHalos, bladeRims, bladeHubs, bladeEdges, bladeWakes, missileBodies, missileDrills, missileTrails],
+    missileBodies, missileHead, missileDrills, missileShell, missileTrails,
+    draws: [beamCores, beamHalos, bladeRims, bladeHubs, bladeEdges, bladeWakes,
+      ...missileShell, missileHead, missileDrills, missileTrails],
     transform: new Object3D(),
     turn: new Quaternion(),
     identity: new Quaternion(),
@@ -164,9 +228,7 @@ export function fireSpacerWeapon(
   projectile.life = weaponSpecs[kind].lifetime
   projectile.target = kind === 'missile' ? target : null
   if (kind === 'missile') {
-    projectile.exhaustIndex = projectile.exhaustClock = 0
-    projectile.exhaustCount = 1
-    projectile.exhaust[0].copy(muzzle)
+    projectile.exhaustIndex = projectile.exhaustClock = projectile.exhaustCount = 0
   }
   return true
 }
@@ -181,17 +243,29 @@ function steerMissile(weapons: SpacerWeapons, shot: Projectile, dt: number) {
   const turn = weapons.turn.setFromUnitVectors(shot.direction, aim)
   turn.rotateTowards(weapons.identity, Math.max(0, turn.angleTo(weapons.identity) - 2.32 * dt))
   shot.direction.applyQuaternion(turn).normalize()
+}
+
+function poseMissile(weapons: SpacerWeapons, shot: Projectile) {
+  // The missile clears the launcher at a visible angle before settling onto its flight path.
+  const ejection = MathUtils.degToRad(28) * (1 - MathUtils.smoothstep(shot.age, 0.045, 0.30))
   shot.attitude.setFromUnitVectors(projectileAxis, shot.direction)
+    .multiply(weapons.turn.setFromAxisAngle(ejectionAxis, ejection))
+}
+
+function nozzlePosition(shot: Projectile, point: Vector3) {
+  return point.set(0, missileOutlet, 0).applyQuaternion(shot.attitude).add(shot.position)
 }
 
 function recordExhaust(shot: Projectile, dt: number) {
+  if (shot.distance < -missileOutlet) return
+
   shot.exhaustClock += dt
   if (shot.exhaustClock < 0.038) return
 
   shot.exhaustClock %= 0.038
   shot.exhaustIndex = (shot.exhaustIndex + 1) % exhaustSamples
   shot.exhaustCount = Math.min(shot.exhaustCount + 1, exhaustSamples)
-  shot.exhaust[shot.exhaustIndex].copy(shot.position)
+  nozzlePosition(shot, shot.exhaust[shot.exhaustIndex])
 }
 
 function traceProjectile(weapons: SpacerWeapons, fleet: VegaFleet, shot: Projectile, kind: SpacerWeapon) {
@@ -277,26 +351,30 @@ function drawBlades(weapons: SpacerWeapons) {
 }
 
 function drawMissiles(weapons: SpacerWeapons) {
-  const { transform, missileBodies, missileDrills, missileTrails } = weapons
+  const { transform, missileShell, missileHead, missileDrills, missileTrails } = weapons
   let count = 0
   let trails = 0
   for (const shot of weapons.pools.missile) {
     if (shot.life <= 0) continue
 
     transform.position.copy(shot.position)
-    transform.quaternion.copy(shot.attitude).multiply(weapons.turn.setFromAxisAngle(projectileAxis, shot.age * 34))
+    transform.quaternion.copy(shot.attitude).multiply(weapons.turn.setFromAxisAngle(projectileAxis, shot.age * 0.85))
     transform.scale.setScalar(1)
     transform.updateMatrix()
-    missileBodies.setMatrixAt(count, transform.matrix)
+    for (const draw of missileShell) draw.setMatrixAt(count, transform.matrix)
+
+    transform.quaternion.multiply(weapons.turn.setFromAxisAngle(projectileAxis, shot.age * 29))
+    transform.updateMatrix()
+    missileHead.setMatrixAt(count, transform.matrix)
     missileDrills.setMatrixAt(count, transform.matrix)
     count += 1
 
-    let newer = weapons.segmentStart.copy(shot.position).addScaledVector(shot.direction, -0.69)
+    let newer = nozzlePosition(shot, weapons.segmentStart)
     for (let index = 0; index < shot.exhaustCount; index += 1) {
       const older = shot.exhaust[(shot.exhaustIndex - index + exhaustSamples) % exhaustSamples]
       const segment = weapons.aim.copy(newer).sub(older)
       const length = segment.length()
-      if (length > 0.025 && segment.dot(shot.direction) > 0) {
+      if (length > 0.025) {
         const heat = 1 - index / exhaustSamples
         const thickness = 0.029 + heat * 0.085
         transform.position.copy(older).lerp(newer, 0.5)
@@ -308,10 +386,11 @@ function drawMissiles(weapons: SpacerWeapons) {
           weapons.faded.copy(cyanExhaust).lerp(hotExhaust, heat ** 10).multiplyScalar(heat ** 1.1))
         trails += 1
       }
-      if (segment.dot(shot.direction) > 0) newer = older
+      newer = older
     }
   }
-  setCount(missileBodies, count)
+  for (const draw of missileShell) setCount(draw, count)
+  setCount(missileHead, count)
   setCount(missileDrills, count)
   setCount(missileTrails, trails)
 }
@@ -332,7 +411,10 @@ export function updateSpacerWeapons(
       shot.previous.copy(shot.position)
       shot.position.addScaledVector(shot.direction, step * speed)
       shot.distance += step * speed
-      if (kind === 'missile') recordExhaust(shot, step)
+      if (kind === 'missile') {
+        poseMissile(weapons, shot)
+        recordExhaust(shot, step)
+      }
 
       const contact = traceProjectile(weapons, fleet, shot, kind)
       if (contact) {

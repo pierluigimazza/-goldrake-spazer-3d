@@ -41,13 +41,13 @@ L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degl
 
 Il radar della console destra mostra i contatti rispetto allo Spacer, a prua o a poppa. I tratti verticali indicano quali minidischi sono sopra o sotto. Il pulsante **Radar** ingrandisce la mappa. Il mirino indica la direzione del contatto selezionato quando esce dall’inquadratura.
 
-Centra un minidisco nel mirino per agganciarlo. Il conto alla rovescia parte da cinque secondi e il puntatore segue il bersaglio fotogramma per fotogramma. L’aggancio termina allo scadere o quando il bersaglio viene abbattuto. Il timer si ferma in pausa. Durante l’aggancio puoi sparare, fare rollio, cambiare velocità e traslare. Allo scadere il comando della direzione torna al pilota. Sposta il mirino fuori dal bersaglio e poi ricentralo per riagganciarlo.
+Appena il mirino attraversa un minidisco, parte il conto alla rovescia di cinque secondi. I passaggi tra due fotogrammi contano anche durante le virate rapide. Il puntatore segue il bersaglio fino alla scadenza o all’abbattimento. Il timer si ferma in pausa. Durante l’aggancio puoi sparare, fare rollio, cambiare velocità e traslare. Allo scadere il comando della direzione torna al pilota. Sposta il mirino fuori dal bersaglio e poi ricentralo per riagganciarlo.
 
 | Arma dello Spacer | Effetto |
 | --- | --- |
 | Disintegratori | Impulsi azzurri a ricarica rapida. Tre colpi per abbattere un minidisco intatto. |
 | Lame rotanti | Dischi dentati in rotazione. Due colpi per abbattere un minidisco intatto. |
-| Missili perforanti | Missili con punta a trivella e ricarica più lenta. Un colpo abbatte un minidisco intatto. |
+| Missili perforanti | Fusoliera allungata, quattro alette e punta a trivella. La ricarica è più lenta. Un colpo abbatte un minidisco intatto. |
 
 I minidischi eseguono rollii e passaggi su tutti gli assi. La variante **Classico** spara raffiche laser rosse e la variante **Serpente** lancia missili guidati color ambra. Al momento del colpo, la luce in cabina e l’onda sul parabrezza indicano da dove è arrivato. I laser producono un bagliore azzurro e i missili un bagliore ambra. Gli scudi si ricaricano dopo alcuni secondi senza impatti. Se si esauriscono, seleziona **Nuova sortita** per ripartire.
 
@@ -99,11 +99,17 @@ Catture del gioco nel browser, anche in modalità touch su iPad emulato.
 
 ![Aggancio automatico con conto alla rovescia e mirino sul minidisco in movimento](docs/screenshot/aggancio-automatico.png)
 
+[Aggancio al passaggio del mirino, fermato a 5,0 secondi per la cattura](docs/screenshot/aggancio-istantaneo.png)
+
 ![Esplosione di un minidisco con onda d’urto e detriti](docs/screenshot/esplosione-minidisco.png)
 
 ![Bagliore ambrato e onda direzionale dopo un missile sugli scudi](docs/screenshot/impatto-scudi.png)
 
 ![Lama rotante lanciata dallo Spacer su iPad emulato](docs/screenshot/lame-rotanti.png)
+
+![Missile perforante appena lanciato dallo Spacer](docs/screenshot/lancio-missile-perforante.png)
+
+[Modello del missile a tre quarti](docs/screenshot/missile-perforante.png)
 
 Render Blender del modello di gioco. [Casco a tre quarti](docs/screenshot/actarus-studio.png) · [Casco di profilo](docs/screenshot/casco-profilo.png) · [Schiena di Actarus](docs/screenshot/schiena-actarus.png)
 

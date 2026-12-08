@@ -5,17 +5,17 @@ import { MathUtils, PointLight, Quaternion, Vector3, type Camera } from 'three'
 import type { RadarContact } from './CockpitRadar'
 import { createExplosionEffects, disposeExplosionEffects, emitExplosion, updateExplosions } from './ExplosionEffects'
 import type { FlightInputRef } from './flight'
+import { createSightSweep, findSightTarget, rememberSightFrame } from './SightSweep'
 import {
   clearSpacerWeapons, createSpacerWeapons, disposeSpacerWeapons, fireSpacerWeapon,
   updateSpacerWeapons, weaponIds, weaponSpecs, type SpacerWeapon,
 } from './SpacerWeapons'
 import {
-  createFleet, disposeFleet, fleetUrls, hitContact, hullCapacity, initialWaveSize, traceFleet, updateFleet,
+  createFleet, disposeFleet, fleetUrls, hitContact, hullCapacity, initialWaveSize, updateFleet,
   type VegaAttack, type VegaContact, type VegaFleet, type VegaStage, type VegaVariant,
 } from './VegaFleet'
 import { clearVegaWeapons, createVegaWeapons, disposeVegaWeapons, updateVegaWeapons } from './VegaWeapons'
 
-const scanRange = 128
 export const lockDuration = 5
 const shieldFeedbackSeconds = 0.62
 const rearmAlignment = Math.cos(MathUtils.degToRad(4))
@@ -112,7 +112,7 @@ interface CombatProps {
   onShieldHit?: (kind: VegaAttack) => void
 }
 
-function createSimulation() {
+function createSimulation(fleet: VegaFleet) {
   return {
     telemetryClock: 0,
     lastLocked: false,
@@ -129,6 +129,7 @@ function createSimulation() {
     lockTarget: null as VegaContact | null,
     releasedTarget: null as VegaContact | null,
     lockRemaining: 0,
+    sight: createSightSweep(fleet),
     lastFlash: 0,
     hitDestroyed: false,
     pulseFlash: 0,
@@ -142,18 +143,18 @@ function createSimulation() {
     directionToThreat: new Vector3(),
     muzzle: new Vector3(),
     aim: new Vector3(),
-    end: new Vector3(),
     projected: new Vector3(),
-    hit: { contact: null as VegaContact | null, fraction: 0 },
   }
 }
 
 type Simulation = ReturnType<typeof createSimulation>
 
 function updateLock(sim: Simulation, fleet: VegaFleet, elapsed: number, engaged: boolean) {
+  const { sight, cameraPosition, cameraRotation } = sim
   if (!engaged) {
     sim.lockTarget = sim.releasedTarget = null
     sim.lockRemaining = 0
+    sight.ready = false
     return
   }
 
@@ -164,22 +165,25 @@ function updateLock(sim: Simulation, fleet: VegaFleet, elapsed: number, engaged:
     sim.releasedTarget = sim.lockTarget.object.visible ? sim.lockTarget : null
     sim.lockTarget = null
     sim.lockRemaining = 0
+    // The next sweep begins at the handoff, outside the previous automatic tracking interval.
+    rememberSightFrame(sight, fleet, cameraPosition, cameraRotation)
     return
   }
 
-  if (sim.releasedTarget) {
+  const ignored = sim.releasedTarget
+  if (ignored) {
     // Let the pilot steer away before the same acquisition can start again.
-    const alignment = sim.aim.copy(sim.releasedTarget.object.position).sub(sim.cameraPosition)
+    const alignment = sim.aim.copy(ignored.object.position).sub(cameraPosition)
       .normalize().dot(sim.cameraDirection)
-    if (sim.releasedTarget.object.visible && alignment > rearmAlignment) return
-    sim.releasedTarget = null
+    if (!ignored.object.visible || alignment <= rearmAlignment) sim.releasedTarget = null
   }
 
-  sim.end.copy(sim.cameraPosition).addScaledVector(sim.cameraDirection, scanRange)
-  traceFleet(sim.cameraPosition, sim.end, fleet, sim.hit)
-  if (sim.hit.contact) {
-    sim.lockTarget = sim.hit.contact
+  sim.lockTarget = findSightTarget(sight, fleet, cameraPosition, cameraRotation, elapsed, ignored)
+  if (sim.lockTarget) {
     sim.lockRemaining = lockDuration
+    sight.ready = false
+  } else {
+    rememberSightFrame(sight, fleet, cameraPosition, cameraRotation)
   }
 }
 
@@ -242,7 +246,7 @@ export function Combat({ input, trackingHud, onTelemetry, onShot, onImpact, onSh
   const [classic, serpent, carrier] = useGLTF(fleetUrls)
   const fleet = useMemo(() => createFleet(classic.scene, serpent.scene, carrier.scene),
     [classic.scene, serpent.scene, carrier.scene])
-  const simulated = useMemo(createSimulation, [])
+  const simulated = useMemo(() => createSimulation(fleet), [fleet])
   const weapons = useMemo(createVegaWeapons, [])
   const arsenal = useMemo(createSpacerWeapons, [])
   const explosions = useMemo(createExplosionEffects, [])
