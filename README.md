@@ -41,7 +41,7 @@ L’icona dell’altoparlante attiva l’audio sintetizzato degli impulsi e degl
 
 Il radar della console destra mostra i contatti rispetto allo Spacer, a prua o a poppa. I tratti verticali indicano quali minidischi sono sopra o sotto. Il pulsante **Radar** ingrandisce la mappa. Il mirino indica la direzione del contatto selezionato quando esce dall’inquadratura.
 
-Centra un minidisco nel mirino per agganciarlo. Lo Spacer segue lo stesso bersaglio per cinque secondi o fino a quando il bersaglio viene abbattuto. Il timer si ferma in pausa. Durante l’aggancio puoi ancora fare rollio, cambiare velocità e traslare. Il fuoco resta manuale e allo scadere il comando della direzione torna al pilota. Sposta il mirino fuori dal bersaglio e poi ricentralo per riagganciarlo.
+Centra un minidisco nel mirino per agganciarlo. Il conto alla rovescia parte da cinque secondi e il puntatore segue il bersaglio fotogramma per fotogramma. L’aggancio termina allo scadere o quando il bersaglio viene abbattuto. Il timer si ferma in pausa. Durante l’aggancio puoi sparare, fare rollio, cambiare velocità e traslare. Allo scadere il comando della direzione torna al pilota. Sposta il mirino fuori dal bersaglio e poi ricentralo per riagganciarlo.
 
 | Arma dello Spacer | Effetto |
 | --- | --- |
@@ -49,7 +49,7 @@ Centra un minidisco nel mirino per agganciarlo. Lo Spacer segue lo stesso bersag
 | Lame rotanti | Dischi dentati in rotazione. Due colpi per abbattere un minidisco intatto. |
 | Missili perforanti | Missili con punta a trivella e ricarica più lenta. Un colpo abbatte un minidisco intatto. |
 
-I minidischi eseguono rollii e passaggi su tutti gli assi. La variante **Classico** spara raffiche laser rosse e la variante **Serpente** lancia missili guidati color ambra. Gli avvisi indicano l’arma in arrivo e la sua direzione. Gli scudi si ricaricano dopo alcuni secondi senza impatti. Se si esauriscono, seleziona **Nuova sortita** per ripartire.
+I minidischi eseguono rollii e passaggi su tutti gli assi. La variante **Classico** spara raffiche laser rosse e la variante **Serpente** lancia missili guidati color ambra. Al momento del colpo, la luce in cabina e l’onda sul parabrezza indicano da dove è arrivato. I laser producono un bagliore azzurro e i missili un bagliore ambra. Gli scudi si ricaricano dopo alcuni secondi senza impatti. Se si esauriscono, seleziona **Nuova sortita** per ripartire.
 
 ## Scena e asset 3D
 
@@ -57,7 +57,7 @@ Three.js, React Three Fiber, WebGL 2, TypeScript e Vite formano il runtime. Il m
 
 La visuale di volo è appena dietro il casco di Actarus, a destra della nuca. La camera guarda orizzontalmente attraverso il parabrezza e il campo visivo si allarga durante l’avvicinamento per includere i comandi sotto il mirino. Il casco ha una calotta grigia satinata, una cresta rossa arcuata e una visiera verde incassata nella maschera gialla a V. Le mappe PBR integrate nel GLB descrivono la trama della tuta, la grana della pelle e le finiture del casco. Il busto e il casco seguono le manovre e il rinculo, mentre la cinematica inversa tiene entrambe le mani in presa sulle leve.
 
-Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Il cockpit e le navi hanno mappe PBR incorporate per colore, rugosità e microrilievo. La resa combina metallo lavorato, pannelli incisi, segnaletica tecnica, emissioni localizzate e tone mapping ACES nel browser.
+Un gigante gassoso con anelli, una luna craterizzata, una nebulosa e gli asteroidi istanziati compongono l’esterno. Il cockpit e le navi hanno mappe PBR incorporate per colore, rugosità e microrilievo. In volo la cabina usa luci più basse e fredde, con gli strumenti illuminati. Quando un minidisco viene abbattuto, il lampo iniziale lascia spazio a un anello in espansione, frammenti incandescenti e fumo in dissolvenza.
 
 La nave madre di Vega ha uno scafo magenta a pannelli radiali, derive indaco e due antenne contrapposte. Le baie illuminate ospitano i punti d’uscita dei minidischi. Il **Classico** ha scafo verde e viola, prese d’aria incassate e ali gialle. Il **Serpente** ha scafo giallo, due derive magenta e un collo segmentato con ottiche verdi. I minidischi riusano la geometria e i materiali di ciascuna variante mediante istanze. Il mirino e gli impulsi intersecano i modelli 3D, incluse le pinne.
 
@@ -97,7 +97,11 @@ Catture del gioco nel browser, anche in modalità touch su iPad emulato.
 
 ![Aggancio e impatto sul minidisco di Vega](docs/screenshot/combattimento.png)
 
-![Aggancio automatico con conto alla rovescia sospeso in pausa](docs/screenshot/aggancio-automatico.png)
+![Aggancio automatico con conto alla rovescia e mirino sul minidisco in movimento](docs/screenshot/aggancio-automatico.png)
+
+![Esplosione di un minidisco con onda d’urto e detriti](docs/screenshot/esplosione-minidisco.png)
+
+![Bagliore ambrato e onda direzionale dopo un missile sugli scudi](docs/screenshot/impatto-scudi.png)
 
 ![Lama rotante lanciata dallo Spacer su iPad emulato](docs/screenshot/lame-rotanti.png)
 

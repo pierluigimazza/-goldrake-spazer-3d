@@ -182,18 +182,71 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   background: linear-gradient(90deg, #07111de8, #0b142144);
 }
 .flight-hud__left[data-low="true"] { --shield-accent: #ff9a83; }
+.flight-hud__left[data-impact="laser"] { --shield-accent: #a7eaff; }
+.flight-hud__left[data-impact="missile"] { --shield-accent: #ffc892; }
 .flight-hud__left .hud-title { color: var(--shield-accent); }
 .shield-value { display: flex; align-items: baseline; gap: 5px; color: var(--shield-accent); }
 .shield-value strong { font: 600 26px/1 var(--condensed); font-variant-numeric: tabular-nums; }
 .shield-value > span { font: 500 10px var(--mono); }
 .shield-track { height: 3px; min-width: 80px; margin-top: 4px; background: #527a9044; }
 .shield-track > i { display: block; height: 100%; background: var(--shield-accent); box-shadow: 0 0 8px #83cdeb70; }
-.shield-flare {
+.shield-impact {
+  --impact-pale: #d3f5ff;
+  --impact-rim: #75caff;
+  --impact-halo: #5da8ff55;
+  --impact-glass: #6398f626;
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, transparent 56%, #f94f2f28 82%, #ff784876 100%);
+  opacity: var(--impact-strength);
+  background:
+    radial-gradient(ellipse at var(--impact-x) var(--impact-y), var(--impact-halo), transparent 34%),
+    radial-gradient(ellipse at center, transparent 56%, var(--impact-glass) 82%, var(--impact-halo));
+  transition: opacity 90ms linear;
 }
-.threat-readout {
+.shield-impact[data-kind="missile"] {
+  --impact-pale: #fff0c9;
+  --impact-rim: #ffa46b;
+  --impact-halo: #ff754a55;
+  --impact-glass: #f65e3628;
+}
+.shield-impact__wave, .shield-impact__marker {
+  position: absolute;
+  left: var(--impact-x);
+  top: var(--impact-y);
+  translate: -50% -50%;
+  rotate: var(--impact-angle);
+}
+.shield-impact__wave {
+  width: min(460px, 42vw, 63vh);
+  aspect-ratio: 1.21;
+  scale: var(--impact-spread);
+  border: 1px solid var(--impact-rim);
+  border-radius: 50%;
+  box-shadow: inset 0 0 14px var(--impact-halo), 0 0 16px var(--impact-halo);
+  transition: scale 90ms ease-out;
+}
+.shield-impact__wave::before, .shield-impact__wave::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  background: repeating-conic-gradient(from 6deg, var(--impact-pale) 0deg 5deg, transparent 6deg 18deg);
+  mask-image: radial-gradient(closest-side, transparent 95%, #000 96.5% 98%, transparent);
+}
+.shield-impact__wave::before { inset: -7%; opacity: .8; }
+.shield-impact__wave::after { inset: 7%; opacity: .37; rotate: 9deg; }
+.shield-impact__marker {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 31px;
+  color: var(--impact-pale);
+  border: 1px solid var(--impact-rim);
+  border-radius: 50%;
+  background: #0c1525bd;
+  box-shadow: 0 0 15px var(--impact-halo), inset 0 0 8px var(--impact-halo);
+}
+.viewport[data-active="false"] .shield-impact, .viewport[data-active="false"] .shield-impact__wave { transition: none; }
+.threat-readout, .damage-readout {
   display: grid;
   gap: 3px;
   margin-top: 8px;
@@ -201,9 +254,11 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   font: 400 9px var(--mono);
   letter-spacing: .08em;
 }
-.threat-readout strong { display: flex; align-items: center; gap: 5px; font-weight: 500; }
+.threat-readout strong, .damage-readout strong { display: flex; align-items: center; gap: 5px; font-weight: 500; }
 .threat-readout span { color: #f5d2c8; }
 .threat-readout[data-threat="missile"] { color: #ffd285; }
+.damage-readout { padding-top: 5px; border-top: 1px solid #6f8da459; color: var(--shield-accent); }
+.damage-readout span { padding-left: 17px; color: #d5e0ee; }
 .flight-hud__right {
   --fleet-accent: #ffa58d;
   right: calc(var(--hud-inset) + env(safe-area-inset-right, 0px));
@@ -347,6 +402,11 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 }
 .reticle--locked { --reticle-color: #ffd2a3; }
 .reticle--hit { --reticle-color: #ff9a76; }
+.reticle[data-following="true"], .target-bracket--locked {
+  left: var(--lock-x, 50%);
+  top: var(--lock-y, 50%);
+}
+.reticle[data-visible="false"] { visibility: hidden; }
 .reticle[data-engaged="false"] { opacity: .52; }
 .reticle__arc {
   width: 36px;
@@ -383,7 +443,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   translate: -50% -50%;
   color: #eba28f9c;
 }
-.target-bracket--locked { color: #ffd6aa; }
+.target-bracket--locked { color: #ffd6aa; filter: drop-shadow(0 0 4px #ffbd706b); }
 .target-bracket i { position: absolute; width: 13px; height: 13px; border: 1px solid currentColor; }
 .target-bracket i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; }
 .target-bracket i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; }
@@ -416,7 +476,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   background: #1c171ce8;
 }
 .lock-feedback span { display: flex; align-items: center; gap: 6px; }
-.lock-feedback strong { font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.lock-feedback strong { min-width: 42px; color: #fff1d2; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: right; }
 .lock-feedback i {
   position: absolute;
   inset: auto 0 0;
@@ -688,4 +748,6 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   .loading i { animation: none; }
   .lock-feedback i { transition: none; }
+  .shield-impact { transition: none; }
+  .shield-impact__wave { display: none; }
 }

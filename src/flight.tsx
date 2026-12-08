@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { MouseEvent, PointerEvent, RefObject } from 'react'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import { weaponIds, type SpacerWeapon } from './SpacerWeapons'
+import type { VegaAttack } from './VegaFleet'
 
 // Actarus uses these amplitudes for pose inputs, independent of flight orientation.
 export const yawLimit = 0.39
@@ -17,6 +18,7 @@ const reverseSpeed = 13
 const strafeSpeed = 15
 const stickDeadzone = 0.08
 const bow = new Vector3(0, 0, -1)
+const neutralTurn = new Quaternion()
 const weaponKeys = new Map(weaponIds.map((id, index) => [`Digit${index + 1}`, id]))
 const flightKeys = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE',
@@ -32,6 +34,9 @@ export interface FlightInput {
   thrust: number
   velocity: Vector3
   trackingTarget: Vector3 | null
+  impactFlash: number
+  impactKind: VegaAttack | null
+  impactDirection: Vector3
   weapon: SpacerWeapon
   stickYaw: number
   stickPitch: number
@@ -108,6 +113,9 @@ export function useFlightControls(active: boolean) {
     thrust: 0,
     velocity: new Vector3(),
     trackingTarget: null,
+    impactFlash: 0,
+    impactKind: null,
+    impactDirection: new Vector3(),
     weapon: 'disintegrator',
     stickYaw: 0,
     stickPitch: 0,
@@ -336,6 +344,7 @@ export function FlightCamera({ input }: { input: FlightInputRef }) {
       // Transport the local axes through the look correction, preserving bank through vertical passes.
       trackingDirection.normalize().applyQuaternion(trackingInverse.copy(camera.quaternion).invert())
       turn.setFromUnitVectors(bow, trackingDirection)
+      turn.slerp(neutralTurn, Math.exp(-dt * 13))
       camera.quaternion.multiply(turn).normalize()
       controls.pitch = MathUtils.clamp(2 * turn.x / (dt * pitchSpeed), -1, 1) * pitchLimit
       controls.yaw = MathUtils.clamp(2 * turn.y / (dt * yawSpeed), -1, 1) * yawLimit

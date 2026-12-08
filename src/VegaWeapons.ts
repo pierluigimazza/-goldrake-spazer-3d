@@ -92,6 +92,7 @@ export function createVegaWeapons() {
     launchCount: 0,
     frameDamage: 0,
     damageKind: null as VegaAttack | null,
+    damageDirection: new Vector3(),
     incoming: null as VegaAttack | null,
     threatTime: Infinity,
     threat: new Vector3(),
@@ -255,8 +256,9 @@ function registerThreat(weapons: VegaWeapons, kind: VegaAttack, position: Vector
   weapons.threat.copy(position)
 }
 
-function registerHit(weapons: VegaWeapons, kind: VegaAttack) {
+function registerHit(weapons: VegaWeapons, kind: VegaAttack, direction: Vector3) {
   weapons.damageKind = kind
+  weapons.damageDirection.copy(direction).negate()
   if (kind === 'laser') {
     weapons.frameDamage += 0.032
     weapons.totals.laserHits += 1
@@ -348,6 +350,7 @@ export function clearVegaWeapons(weapons: VegaWeapons, player: Vector3) {
   weapons.incoming = null
   weapons.nextIn = 2.15
   weapons.frameDamage = 0
+  weapons.damageKind = null
   for (const shot of weapons.lasers) shot.life = 0
   for (const shot of weapons.missiles) shot.life = 0
   for (const mesh of [weapons.laserCores, weapons.laserHalos, weapons.missileBodies, weapons.missileTrails, weapons.windup]) {
@@ -372,7 +375,7 @@ export function updateVegaWeapons(weapons: VegaWeapons, fleet: VegaFleet, dt: nu
     advanceProjectile(laser, dt)
     if (hitsShip(weapons, laser, player, shipRadius)) {
       laser.life = 0
-      registerHit(weapons, 'laser')
+      registerHit(weapons, 'laser', laser.direction)
     } else {
       const toward = weapons.aim.copy(player).sub(laser.position)
       const approach = toward.dot(laser.direction) / Math.max(0.001, toward.length())
@@ -384,7 +387,7 @@ export function updateVegaWeapons(weapons: VegaWeapons, fleet: VegaFleet, dt: nu
     updateMissile(weapons, rocket, dt, player, velocity)
     if (hitsShip(weapons, rocket, player, shipRadius + 0.23)) {
       rocket.life = 0
-      registerHit(weapons, 'missile')
+      registerHit(weapons, 'missile', rocket.direction)
     } else {
       const toward = weapons.aim.copy(player).sub(rocket.position)
       const approach = toward.dot(rocket.direction) / Math.max(0.001, toward.length())

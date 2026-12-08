@@ -1,11 +1,9 @@
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import {
-  AdditiveBlending, Color, DynamicDrawUsage, InstancedMesh, MathUtils,
-  Object3D, PointLight, Quaternion, Vector3, type Camera,
-} from 'three'
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { MathUtils, PointLight, Quaternion, Vector3, type Camera } from 'three'
 import type { RadarContact } from './CockpitRadar'
+import { createExplosionEffects, disposeExplosionEffects, emitExplosion, updateExplosions } from './ExplosionEffects'
 import type { FlightInputRef } from './flight'
 import {
   clearSpacerWeapons, createSpacerWeapons, disposeSpacerWeapons, fireSpacerWeapon,
@@ -17,11 +15,10 @@ import {
 } from './VegaFleet'
 import { clearVegaWeapons, createVegaWeapons, disposeVegaWeapons, updateVegaWeapons } from './VegaWeapons'
 
-const sparkCapacity = 144
 const scanRange = 128
 export const lockDuration = 5
+const shieldFeedbackSeconds = 0.62
 const rearmAlignment = Math.cos(MathUtils.degToRad(4))
-const up = new Vector3(0, 1, 0)
 const muzzleColors = { disintegrator: '#62bfff', blade: '#ff795d', missile: '#ffb36b' } satisfies Record<SpacerWeapon, string>
 
 export interface FlightTelemetry {
@@ -52,6 +49,11 @@ export interface FlightTelemetry {
   hitDestroyed: boolean
   shield: number
   shieldHit: number
+  damageKind: VegaAttack | null
+  damageSequence: number
+  damageX: number
+  damageY: number
+  damageZ: number
   incoming: VegaAttack | null
   incomingX: number
   incomingY: number
@@ -88,6 +90,11 @@ export const initialTelemetry: FlightTelemetry = {
   hitDestroyed: false,
   shield: 1,
   shieldHit: 0,
+  damageKind: null,
+  damageSequence: 0,
+  damageX: 0,
+  damageY: 0,
+  damageZ: 0,
   incoming: null,
   incomingX: 0,
   incomingY: 0,
@@ -98,6 +105,7 @@ export const initialTelemetry: FlightTelemetry = {
 
 interface CombatProps {
   input: FlightInputRef
+  trackingHud: RefObject<HTMLDivElement | null>
   onTelemetry: (telemetry: FlightTelemetry) => void
   onShot?: (kind: SpacerWeapon) => void
   onImpact?: (destroyed: boolean) => void
@@ -105,8 +113,6 @@ interface CombatProps {
 }
 
 function createSimulation() {
-  let seed = 1419
-
   return {
     telemetryClock: 0,
     lastLocked: false,
@@ -119,6 +125,7 @@ function createSimulation() {
     destroyed: 0,
     cooldowns: { disintegrator: 0, blade: 0, missile: 0 } satisfies Record<SpacerWeapon, number>,
     shotWeapon: null as SpacerWeapon | null,
+    damageSequence: 0,
     lockTarget: null as VegaContact | null,
     releasedTarget: null as VegaContact | null,
     lockRemaining: 0,
@@ -126,24 +133,8 @@ function createSimulation() {
     hitDestroyed: false,
     pulseFlash: 0,
     impactFlash: 0,
-    sparkCursor: 0,
     shield: 1,
-    shieldHit: 0,
     quietTime: 0,
-    random: () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      return seed / 4294967296
-    },
-    sparks: Array.from({ length: sparkCapacity }, () => ({
-      position: new Vector3(),
-      velocity: new Vector3(),
-      orientation: new Quaternion(),
-      color: new Color(),
-      remaining: 0,
-      lifespan: 0,
-      size: 0,
-    })),
-    transform: new Object3D(),
     cameraDirection: new Vector3(),
     cameraPosition: new Vector3(),
     cameraRotation: new Quaternion(),
@@ -154,7 +145,6 @@ function createSimulation() {
     end: new Vector3(),
     projected: new Vector3(),
     hit: { contact: null as VegaContact | null, fraction: 0 },
-    fadedColor: new Color(),
   }
 }
 
@@ -241,91 +231,46 @@ function pursuitTarget(fleet: VegaFleet, sim: Simulation) {
   return chosen
 }
 
-function emitSparks(sim: Simulation, position: Vector3, large: boolean) {
-  const count = large ? 96 : 22
-  for (let index = 0; index < count; index += 1) {
-    const spark = sim.sparks[sim.sparkCursor]
-    sim.sparkCursor = (sim.sparkCursor + 1) % sparkCapacity
-    const vertical = sim.random() * 2 - 1
-    const angle = sim.random() * Math.PI * 2
-    const horizontal = Math.sqrt(1 - vertical * vertical)
-    const velocity = 1.2 + sim.random() * (large ? 11 : 4.5)
-    spark.velocity.set(
-      Math.cos(angle) * horizontal, vertical, Math.sin(angle) * horizontal,
-    )
-    spark.orientation.setFromUnitVectors(up, spark.velocity)
-    spark.velocity.multiplyScalar(velocity)
-    spark.position.copy(position).addScaledVector(spark.velocity, large ? 0.044 : 0.011)
-    spark.remaining = spark.lifespan = (large ? 0.55 : 0.18) + sim.random() * (large ? 0.8 : 0.32)
-    spark.size = 0.015 + sim.random() * (large ? 0.073 : 0.029)
+function positionTrackingHud(element: HTMLDivElement, projected: Vector3) {
+  if (!Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return
 
-    const heat = sim.random()
-    spark.color.setRGB(3.2 + heat * 1.4, 0.37 + heat * 1.95, 0.06 + heat * 0.5)
-  }
+  element.style.setProperty('--lock-x', `${50 + 50 * MathUtils.clamp(projected.x, -0.94, 0.94)}%`)
+  element.style.setProperty('--lock-y', `${50 - 50 * MathUtils.clamp(projected.y, -0.94, 0.94)}%`)
 }
 
-function updateSparkMesh(sim: Simulation, sparks: InstancedMesh, dt: number) {
-  const transform = sim.transform
-  let index = 0
-  for (const spark of sim.sparks) {
-    if (spark.remaining <= 0) continue
-    spark.remaining -= dt
-    if (spark.remaining <= 0) continue
-
-    spark.position.addScaledVector(spark.velocity, dt)
-    spark.velocity.multiplyScalar(Math.exp(-dt * 1.2))
-    const heat = spark.remaining / spark.lifespan
-    const size = spark.size * (0.25 + 0.75 * heat)
-    transform.position.copy(spark.position)
-    transform.quaternion.copy(spark.orientation)
-    transform.scale.set(size, size * 3.8, size)
-    transform.updateMatrix()
-    sparks.setMatrixAt(index, transform.matrix)
-    sparks.setColorAt(index, sim.fadedColor.copy(spark.color).multiplyScalar(heat))
-    index += 1
-  }
-
-  sparks.count = index
-  sparks.instanceMatrix.needsUpdate = true
-  if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true
-}
-
-export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: CombatProps) {
+export function Combat({ input, trackingHud, onTelemetry, onShot, onImpact, onShieldHit }: CombatProps) {
   const [classic, serpent, carrier] = useGLTF(fleetUrls)
   const fleet = useMemo(() => createFleet(classic.scene, serpent.scene, carrier.scene),
     [classic.scene, serpent.scene, carrier.scene])
   const simulated = useMemo(createSimulation, [])
   const weapons = useMemo(createVegaWeapons, [])
   const arsenal = useMemo(createSpacerWeapons, [])
-  const sparks = useRef<InstancedMesh>(null)
+  const explosions = useMemo(createExplosionEffects, [])
   const fireLight = useRef<PointLight>(null)
   const impactLight = useRef<PointLight>(null)
-
-  useLayoutEffect(() => {
-    const sparkMesh = sparks.current
-    if (sparkMesh) {
-      sparkMesh.count = 0
-      sparkMesh.instanceMatrix.setUsage(DynamicDrawUsage)
-      // Allocate the color attribute before the first frame uses it.
-      sparkMesh.setColorAt(sparkCapacity - 1, simulated.fadedColor)
-      sparkMesh.instanceColor?.setUsage(DynamicDrawUsage)
-    }
-  }, [simulated])
 
   useLayoutEffect(() => () => disposeFleet(fleet), [fleet])
   useLayoutEffect(() => () => disposeVegaWeapons(weapons), [weapons])
   useLayoutEffect(() => () => disposeSpacerWeapons(arsenal), [arsenal])
+  useLayoutEffect(() => () => disposeExplosionEffects(explosions), [explosions])
 
   useFrame(({ camera }, delta) => {
-    const sparkMesh = sparks.current
     const muzzleLight = fireLight.current
     const hitLight = impactLight.current
-    if (!sparkMesh || !muzzleLight || !hitLight) return
+    if (!muzzleLight || !hitLight) return
 
     const sim = simulated
     const controls = input.current
-    if (!controls.active || sim.shield <= 0) return
+    if (!controls.active && sim.shield > 0) return
     const dt = Math.min(delta, 0.05)
+    const hadShieldEffect = controls.impactFlash > 0
+    controls.impactFlash = Math.max(0, controls.impactFlash - delta / shieldFeedbackSeconds)
+    if (sim.shield <= 0) {
+      updateExplosions(explosions, dt)
+      muzzleLight.intensity *= Math.exp(-dt * 28)
+      hitLight.intensity *= Math.exp(-dt * 8)
+      return
+    }
     const weapon = controls.weapon
     for (const kind of weaponIds) {
       sim.cooldowns[kind] = Math.max(0, sim.cooldowns[kind] - dt)
@@ -333,7 +278,6 @@ export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: Co
     sim.lastFlash = Math.max(0, sim.lastFlash - dt * 3.3)
     sim.pulseFlash *= Math.exp(-dt * 28)
     sim.impactFlash *= Math.exp(-dt * 8)
-    sim.shieldHit = Math.max(0, sim.shieldHit - dt * 2.4)
     sim.quietTime += dt
 
     camera.getWorldDirection(sim.cameraDirection)
@@ -342,10 +286,14 @@ export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: Co
     updateFleet(fleet, delta, dt, sim.cameraPosition)
     updateVegaWeapons(weapons, fleet, dt, sim.cameraPosition, sim.cameraDirection, controls.velocity)
 
-    let telemetryDirty = false
+    let telemetryDirty = hadShieldEffect && controls.impactFlash === 0
     if (weapons.frameDamage > 0) {
       sim.shield = Math.max(0, sim.shield - weapons.frameDamage)
-      sim.shieldHit = 1
+      controls.impactFlash = 1
+      controls.impactKind = weapons.damageKind
+      sim.damageSequence += 1
+      sim.shipInverse.copy(sim.cameraRotation).invert()
+      controls.impactDirection.copy(weapons.damageDirection).applyQuaternion(sim.shipInverse)
       sim.quietTime = 0
       telemetryDirty = true
       if (weapons.damageKind) onShieldHit?.(weapons.damageKind)
@@ -397,9 +345,10 @@ export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: Co
       sim.lastFlash = 1
       const destroyed = hitContact(fleet, contact, weaponSpecs[kind].damage)
       sim.hitDestroyed = destroyed
-      sim.impactFlash = destroyed ? 5 : 2
-      hitLight.position.copy(position)
-      emitSparks(sim, position, destroyed)
+      const origin = destroyed ? contact.object.position : position
+      sim.impactFlash = destroyed ? 7 : 1.65
+      hitLight.position.copy(origin)
+      emitExplosion(explosions, origin, destroyed ? 1.18 : 0.82, destroyed)
       if (destroyed) {
         sim.destroyed += 1
         if (sim.lockTarget === contact) {
@@ -415,7 +364,12 @@ export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: Co
     controls.trackingTarget = lockedContact?.object.position ?? null
     muzzleLight.intensity = sim.pulseFlash * 14
     hitLight.intensity = sim.impactFlash * 18
-    updateSparkMesh(sim, sparkMesh, dt)
+    updateExplosions(explosions, dt)
+
+    if (lockedContact) {
+      sim.projected.copy(lockedContact.object.position).project(camera)
+      if (trackingHud.current) positionTrackingHud(trackingHud.current, sim.projected)
+    }
 
     const locked = lockedContact !== null
     sim.telemetryClock += dt
@@ -430,7 +384,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: Co
       const target = fleet.stage === 'combat' && !defeated
         ? lockedContact ?? closestInView(fleet, camera, sim.projected) ?? pursuitTarget(fleet, sim)
         : null
-      if (target) sim.projected.copy(target.object.position).project(camera)
+      if (target && target !== lockedContact) sim.projected.copy(target.object.position).project(camera)
       sim.shipInverse.copy(sim.cameraRotation).invert()
       if (weapons.incoming) {
         sim.directionToThreat.copy(weapons.threat).sub(sim.cameraPosition).applyQuaternion(sim.shipInverse).normalize()
@@ -465,7 +419,12 @@ export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: Co
         targetKind: target?.variant ?? null,
         hitDestroyed: sim.hitDestroyed,
         shield: sim.shield,
-        shieldHit: sim.shieldHit,
+        shieldHit: defeated ? 0 : controls.impactFlash,
+        damageKind: controls.impactKind,
+        damageSequence: sim.damageSequence,
+        damageX: controls.impactDirection.x,
+        damageY: controls.impactDirection.y,
+        damageZ: controls.impactDirection.z,
         incoming: weapons.incoming,
         incomingX: sim.directionToThreat.x,
         incomingY: sim.directionToThreat.y,
@@ -481,11 +440,7 @@ export function Combat({ input, onTelemetry, onShot, onImpact, onShieldHit }: Co
       <primitive object={fleet.group} />
       <primitive object={weapons.group} />
       <primitive object={arsenal.group} />
-      <instancedMesh ref={sparks} args={[undefined, undefined, sparkCapacity]} frustumCulled={false}>
-        <octahedronGeometry args={[1, 0]} />
-        <meshBasicMaterial transparent opacity={0.92} depthWrite={false}
-          blending={AdditiveBlending} toneMapped={false} />
-      </instancedMesh>
+      <primitive object={explosions.group} />
       <pointLight ref={fireLight} color="#62bfff" intensity={0} distance={5} />
       <pointLight ref={impactLight} color="#ff9a42" intensity={0} distance={26} />
     </>

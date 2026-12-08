@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import {
   Component, memo, Suspense, useCallback, useEffect, useRef, useState,
-  type ComponentProps, type ReactNode,
+  type ComponentProps, type CSSProperties, type ReactNode, type RefObject,
 } from 'react'
 import { initialTelemetry, lockDuration, type FlightTelemetry } from './Combat'
 import { CockpitAudio } from './audio'
@@ -113,6 +113,32 @@ function PursuitCue({ contact }: { contact: RadarContact }) {
   )
 }
 
+function ShieldImpact({ telemetry }: { telemetry: FlightTelemetry }) {
+  if (!telemetry.damageKind || telemetry.shieldHit <= 0) return null
+
+  const { damageX: x, damageY: y, damageZ: z, shieldHit } = telemetry
+  const angle = Math.hypot(x, y) > 0.06 ? Math.atan2(-y, x) : z > 0 ? Math.PI / 2 : -Math.PI / 2
+  return (
+    <div
+      key={telemetry.damageSequence}
+      className="shield-impact"
+      data-testid="shield-impact"
+      data-kind={telemetry.damageKind}
+      data-sequence={telemetry.damageSequence}
+      style={{
+        '--impact-x': `${50 + 36 * Math.cos(angle)}%`,
+        '--impact-y': `${50 + 31 * Math.sin(angle)}%`,
+        '--impact-angle': `${angle}rad`,
+        '--impact-strength': shieldHit,
+        '--impact-spread': 1.48 - 0.92 * shieldHit,
+      } as CSSProperties}
+    >
+      <i className="shield-impact__wave" />
+      <span className="shield-impact__marker"><ChevronRight size={19} strokeWidth={2.25} /></span>
+    </div>
+  )
+}
+
 interface WeaponSelectorProps {
   selected: SpacerWeapon
   cooldown: number
@@ -151,7 +177,11 @@ function WeaponSelector({ selected, cooldown, active, onSelect }: WeaponSelector
   )
 }
 
-function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; active: boolean }) {
+function FlightOverlay({ telemetry, active, trackingHud }: {
+  telemetry: FlightTelemetry
+  active: boolean
+  trackingHud: RefObject<HTMLDivElement | null>
+}) {
   const flash = telemetry.hitFlash > 0
   const stage = fleetStages[telemetry.stage]
   const engaged = telemetry.stage === 'combat' && telemetry.mission === 'active'
@@ -162,17 +192,23 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
   const selected = engaged ? telemetry.radarContacts.find(contact => contact.selected) : undefined
   const threat = telemetry.incoming === 'missile' ? 'MISSILE IN ARRIVO' : 'LASER IN ARRIVO'
   const lockTimer = telemetry.locked && telemetry.lockRemaining > 0
+  const following = lockTimer && telemetry.contact && telemetry.targetVisible
+  const takingDamage = telemetry.damageKind && telemetry.shieldHit > 0
   const seconds = (Math.ceil(telemetry.lockRemaining * 10) / 10).toFixed(1).replace('.', ',')
 
   return (
-    <div className="flight-hud" aria-hidden="true">
-      {telemetry.shieldHit > 0 && (
-        <div className="shield-flare" style={{ opacity: telemetry.shieldHit }} />
-      )}
-      <div className="flight-hud__left" data-low={shield < 30}>
+    <div className="flight-hud" ref={trackingHud} aria-hidden="true">
+      <ShieldImpact telemetry={telemetry} />
+      <div className="flight-hud__left" data-low={shield < 30} data-impact={takingDamage ? telemetry.damageKind : undefined}>
         <div className="hud-title"><Shield size={13} /> SCUDI</div>
         <div className="shield-value"><strong data-testid="shield">{shield}</strong><span>%</span></div>
         <div className="shield-track"><i style={{ width: `${shield}%` }} /></div>
+        {takingDamage && (
+          <div className="damage-readout">
+            <strong><TriangleAlert size={12} /> SCUDI COLPITI</strong>
+            <span>{contactDirection(telemetry.damageX, telemetry.damageY, telemetry.damageZ)}</span>
+          </div>
+        )}
         {engaged && telemetry.incoming && (
           <div className="threat-readout" data-threat={telemetry.incoming}>
             <strong><TriangleAlert size={12} /> {threat}</strong>
@@ -210,11 +246,11 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
           <div className="target-direction">{contactDirection(selected.x, selected.y, selected.z)}</div>
         )}
       </div>
-      {active && engaged && selected && !telemetry.targetVisible && <PursuitCue contact={selected} />}
-      {active && telemetry.targetVisible && telemetry.contact && (
+      {(active || lockTimer) && engaged && selected && !telemetry.targetVisible && <PursuitCue contact={selected} />}
+      {(active || lockTimer) && telemetry.targetVisible && telemetry.contact && (
         <div
-          className={`target-bracket${telemetry.locked ? ' target-bracket--locked' : ''}`}
-          style={{ left: `${50 + telemetry.targetX * 50}%`, top: `${50 - telemetry.targetY * 50}%` }}
+          className={`target-bracket${following ? ' target-bracket--locked' : ''}`}
+          style={following ? undefined : { left: `${50 + telemetry.targetX * 50}%`, top: `${50 - telemetry.targetY * 50}%` }}
         >
           <i /><i /><i /><i />
         </div>
@@ -224,6 +260,8 @@ function FlightOverlay({ telemetry, active }: { telemetry: FlightTelemetry; acti
         data-testid="aim-reticle"
         data-locked={telemetry.locked}
         data-engaged={engaged}
+        data-following={following}
+        data-visible={!lockTimer || following}
       >
         <span className="reticle__arc" />
         <span className="reticle__axes" />
@@ -263,6 +301,7 @@ export default function App() {
   const frame = useRef<HTMLDivElement>(null)
   const start = useRef<HTMLButtonElement>(null)
   const shade = useRef<HTMLDivElement>(null)
+  const trackingHud = useRef<HTMLDivElement>(null)
   const radar = useRef<readonly RadarContact[]>([])
   const [audio] = useState(() => new CockpitAudio())
   const defeated = telemetry.mission === 'defeat'
@@ -292,6 +331,9 @@ export default function App() {
     controls.input.current.started = false
     controls.input.current.shotSequence = 0
     controls.input.current.trackingTarget = null
+    controls.input.current.impactFlash = 0
+    controls.input.current.impactKind = null
+    controls.input.current.impactDirection.set(0, 0, 0)
     controls.selectWeapon('disintegrator')
     radar.current = []
     setTelemetry(initialTelemetry)
@@ -402,12 +444,15 @@ export default function App() {
         data-last-shot={telemetry.shotWeapon ?? ''}
         data-lock-seconds={telemetry.lockRemaining}
         data-lock-id={telemetry.lockTargetId ?? ''}
+        data-damage-kind={telemetry.damageKind ?? ''}
+        data-damage-sequence={telemetry.damageSequence}
       >
         <GameView
           key={sortie}
           touch={touch}
           input={controls.input}
           radar={radar}
+          trackingHud={trackingHud}
           onTelemetry={onTelemetry}
           onShot={onShot}
           onImpact={onImpact}
@@ -421,9 +466,12 @@ export default function App() {
         {!ready && <div className="loading" role="status"><i /> INIZIALIZZAZIONE COCKPIT</div>}
         {ready && phase === 'flight' && (
           <>
-            <FlightOverlay telemetry={telemetry} active={running} />
+            <FlightOverlay telemetry={telemetry} active={running} trackingHud={trackingHud} />
             <span className="sr-only" role="status">{fleetStages[telemetry.stage].title}</span>
             <span className="sr-only" role="status">{telemetry.locked ? 'Aggancio automatico' : ''}</span>
+            <span className="sr-only" role="status">
+              {telemetry.shieldHit > 0 && telemetry.damageKind && (telemetry.damageKind === 'laser' ? 'Scudi colpiti da un laser' : 'Scudi colpiti da un missile')}
+            </span>
           </>
         )}
         <div className="entry-shade" ref={shade} aria-hidden="true" />

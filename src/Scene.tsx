@@ -3,7 +3,7 @@ import { createPortal, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer, FXAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { useEffect, useLayoutEffect, useMemo, useRef, type ComponentProps, type RefObject } from 'react'
-import { Group, Mesh, Object3D, PMREMGenerator, type DirectionalLight } from 'three'
+import { Color, Group, Mesh, MeshStandardMaterial, Object3D, PMREMGenerator, type DirectionalLight, type PointLight } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { Actarus } from './Actarus'
 import { Combat } from './Combat'
@@ -15,6 +15,9 @@ import { configureWindscreen } from './windscreen'
 
 const cockpitPaths = ['models/cockpit.glb?v=7', 'models/pilot-pod.glb?v=3']
   .map(path => import.meta.env.BASE_URL + path)
+const exteriorLamp = { left: new Color('#74b9ff'), right: new Color('#ffcb9c') }
+const interiorLamp = { left: new Color('#658fc2'), right: new Color('#92b4df') }
+const impactColor = { laser: new Color('#66bcff'), missile: new Color('#ff8b42') }
 
 interface EntryProps {
   phase: CockpitPhase
@@ -78,12 +81,61 @@ function Sunlight() {
   )
 }
 
+function dimCabinSurfaces(assembly: Group, exposure: { value: number }) {
+  const originals: { mesh: Mesh; material: Mesh['material'] }[] = []
+  const materials = new Map<MeshStandardMaterial, MeshStandardMaterial>()
+
+  assembly.traverse((object) => {
+    if (!(object instanceof Mesh)) return
+    const material = object.material
+    const list = Array.isArray(material) ? material : [material]
+    const adjusted = list.map((source) => {
+      if (!(source instanceof MeshStandardMaterial) || source.transparent
+        || source.name === 'Display · energy' || source.name === 'Radar · console Vega') return source
+
+      const cached = materials.get(source)
+      if (cached) return cached
+
+      const dimmed = source.clone()
+      // Only attenuate reflected light on cabin surfaces. Keep emissive instruments illuminated.
+      dimmed.onBeforeCompile = (shader) => {
+        shader.uniforms.uCabinExposure = exposure
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uCabinExposure;')
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            reflectedLight.directDiffuse *= uCabinExposure;
+            reflectedLight.directSpecular *= uCabinExposure;
+            reflectedLight.indirectDiffuse *= uCabinExposure;
+            reflectedLight.indirectSpecular *= uCabinExposure;
+          `)
+      }
+      materials.set(source, dimmed)
+      return dimmed
+    })
+    if (list.every((entry, index) => entry === adjusted[index])) return
+
+    originals.push({ mesh: object, material })
+    object.material = Array.isArray(material) ? adjusted : adjusted[0]
+  })
+
+  return () => {
+    for (const { mesh, material } of originals) mesh.material = material
+    for (const material of materials.values()) material.dispose()
+  }
+}
+
 function Cockpit({ input, phase, shade, onEntered, radar }: EntryProps & { input: FlightInputRef }) {
   const [{ scene: source }, { scene: podSource }] = useGLTF(cockpitPaths)
   const { camera, scene } = useThree()
   const assembly = useRef<Group>(null)
   const exteriorOnly = useRef<Group>(null)
   const interiorOnly = useRef<Group>(null)
+  const leftLamp = useRef<PointLight>(null)
+  const rightLamp = useRef<PointLight>(null)
+  const shieldLamp = useRef<PointLight>(null)
+  const exposure = useMemo(() => ({ value: 1 }), [])
+  const inside = useRef(false)
+  const reducedMotion = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)'), [])
   const model = useMemo(() => {
     const clone = source.clone(true)
     clone.traverse((object) => {
@@ -112,7 +164,14 @@ function Cockpit({ input, phase, shade, onEntered, radar }: EntryProps & { input
     return { base: pod, back }
   }, [podSource])
 
-  useLayoutEffect(() => configureWindscreen(model), [model])
+  useLayoutEffect(() => {
+    const restoreOptics = configureWindscreen(model)
+    const restoreLighting = assembly.current && dimCabinSurfaces(assembly.current, exposure)
+    return () => {
+      restoreLighting?.()
+      restoreOptics()
+    }
+  }, [model, base, back, exposure])
 
   useEffect(() => {
     scene.add(camera)
@@ -120,6 +179,39 @@ function Cockpit({ input, phase, shade, onEntered, radar }: EntryProps & { input
       scene.remove(camera)
     }
   }, [camera, scene])
+
+  useFrame(() => {
+    const lit = interiorOnly.current?.visible === true
+    const left = leftLamp.current
+    const right = rightLamp.current
+    if (inside.current !== lit && left && right) {
+      const color = lit ? interiorLamp : exteriorLamp
+      inside.current = lit
+      exposure.value = lit ? 0.52 : 1
+      left.color.copy(color.left)
+      left.intensity = lit ? 0.92 : 1.85
+      left.distance = lit ? 2.8 : 5
+      right.color.copy(color.right)
+      right.intensity = lit ? 0.68 : 2.2
+      right.distance = lit ? 2.8 : 5
+    }
+
+    const impact = shieldLamp.current
+    if (!impact) return
+
+    const { impactFlash, impactKind, impactDirection } = input.current
+    impact.intensity = 0
+    if (!lit || !impactKind || impactFlash <= 0) return
+
+    impact.position.set(
+      0.28 + 0.75 * impactDirection.x,
+      -0.02 + 0.34 * impactDirection.y,
+      -1.38 + 0.58 * impactDirection.z,
+    )
+    impact.color.copy(impactColor[impactKind])
+    const peak = impactKind === 'missile' ? 5.3 : 3.8
+    impact.intensity = peak * impactFlash * (reducedMotion.matches ? 0.36 : 1)
+  })
 
   return createPortal(
     <>
@@ -132,8 +224,9 @@ function Cockpit({ input, phase, shade, onEntered, radar }: EntryProps & { input
         <primitive object={base} />
         <Actarus input={input} />
         <directionalLight position={[2.6, 3.3, 1.0]} intensity={1.2} color="#dbe4ff" />
-        <pointLight position={[-0.76, 0.18, -0.83]} color="#74b9ff" intensity={1.85} distance={5} decay={2} />
-        <pointLight position={[1.10, 0.30, -2.68]} color="#ffcb9c" intensity={2.2} distance={5} decay={2} />
+        <pointLight ref={leftLamp} position={[-0.76, 0.18, -0.83]} color={exteriorLamp.left} intensity={1.85} distance={5} decay={2} />
+        <pointLight ref={rightLamp} position={[1.10, 0.30, -2.68]} color={exteriorLamp.right} intensity={2.2} distance={5} decay={2} />
+        <pointLight ref={shieldLamp} name="LuceImpattoScudi" intensity={0} distance={2.7} decay={2} />
       </group>
       <CockpitApproach
         phase={phase}
